@@ -29,3 +29,16 @@
 @media (orientation:landscape) and (min-width:540px) and (max-height:540px) {
   #swrScale:not([hidden]) ~ canvas {height:clamp(100px,calc(100dvh - 223px),270px)}
 }
+
+#markers{grid-column:1/-1}summary{cursor:pointer;min-height:44px;align-content:center}#pinTools label,.tools{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}#pinMHz{width:9em}#density{min-height:0;padding:0;border:0;background:transparent}#pinValues{white-space:pre-wrap}.grid input[hidden]{display:none}
+
+#physical{grid-column:1/-1}#lcd{display:block;max-width:100%;max-height:75dvh;cursor:pointer;touch-action:manipulation}#lcd[hidden]{display:none}#lcdError{color:#ffb6a4}
+
+nav[aria-label="Remote control mode"]{grid-column:1/-1;display:flex;gap:6px;margin-bottom:6px}
+nav button[aria-pressed="true"]{background:#28493f;border-color:#72e2be;color:#e4fff5}
+#physical .row{flex-wrap:wrap}#panelUsb{font-size:.9rem;color:#afc0cb}
+#lcdSave{color:#78e1c1}#lcd{margin:8px auto 0}
+@media(orientation:landscape) and (min-width:540px) and (max-height:540px){
+  header{grid-column:1}nav[aria-label="Remote control mode"]{grid-column:2;justify-content:flex-end;margin:0}
+  nav button{font-size:.85rem;padding:4px 8px}
+}

@@ -55,7 +55,14 @@ impl Spacing {
             unit: Unit::Khz,
         }
     }
-    fn step_hz(&self) -> Result<u32> {
+    pub fn in_hz(step: u32) -> Self {
+        Self {
+            fixed: true,
+            step: step.to_string(),
+            unit: Unit::Hz,
+        }
+    }
+    pub fn step_hz(&self) -> Result<u32> {
         let value = self
             .step
             .trim()

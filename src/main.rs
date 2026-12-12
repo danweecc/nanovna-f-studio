@@ -7,6 +7,7 @@ mod comparison;
 mod connection;
 mod device;
 mod efhw;
+mod front_panel;
 mod instrument_cal;
 mod instrument_files;
 mod remote;
@@ -115,6 +116,7 @@ struct Preferences {
     use_instrument_cal: bool,
 }
 struct Studio {
+    front: front_panel::Panel,
     remote: remote::Remote,
     spacing: spacing::Spacing,
     efhw: efhw::Analyzer,
@@ -165,6 +167,7 @@ struct Studio {
 impl Studio {
     fn new() -> Self {
         Self {
+            front: Default::default(),
             remote: Default::default(),
             spacing: Default::default(),
             efhw: Default::default(),
@@ -214,7 +217,9 @@ impl Studio {
         }
     }
     fn usb_activity(&self) -> Option<&'static str> {
-        if self.screens.busy() {
+        if self.front.busy() {
+            Some("Instrument front panel")
+        } else if self.screens.busy() {
             Some("Capturing LCD")
         } else if self.files.busy() {
             Some("Instrument files")
@@ -631,7 +636,10 @@ impl Studio {
                     for pin in &mut self.display.pins {
                         ui.push_id(pin.id, |ui| {
                             ui.horizontal(|ui| {
-                                ui.strong(format!("M{}", pin.id));
+                                ui.colored_label(
+                                    chart::marker_color(pin.id),
+                                    format!("M{}", pin.id),
+                                );
                                 let mut mhz = pin.hz as f64 / 1e6;
                                 if ui
                                     .add(
@@ -748,6 +756,44 @@ impl Studio {
             cols[0].text_edit_singleline(&mut self.start);
             cols[1].label("Stop · MHz");
             cols[1].text_edit_singleline(&mut self.stop);
+        });
+        ui.collapsing("Centre and span", |ui| {
+            if let (Ok(start), Ok(stop)) = (self.start.parse::<f64>(), self.stop.parse::<f64>()) {
+                let mut centre = (start + stop) * 0.5;
+                let mut span = stop - start;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Centre");
+                    let c = ui
+                        .add(
+                            DragValue::new(&mut centre)
+                                .speed(0.01)
+                                .max_decimals(6)
+                                .suffix(" MHz"),
+                        )
+                        .changed();
+                    ui.label("Span");
+                    let w = ui
+                        .add(
+                            DragValue::new(&mut span)
+                                .speed(0.01)
+                                .max_decimals(6)
+                                .suffix(" MHz"),
+                        )
+                        .changed();
+                    if c || w {
+                        let lo = centre - span / 2.;
+                        let hi = centre + span / 2.;
+                        if lo >= 0.05 && hi <= 1000. && span >= 0.000001 {
+                            self.start = format!("{lo:.6}");
+                            self.stop = format!("{hi:.6}");
+                        }
+                    }
+                });
+            }
+            if ui.button("Max range · 0.05–1000 MHz").clicked() {
+                self.start = "0.05".into();
+                self.stop = "1000".into();
+            }
         });
         self.spacing
             .controls(ui, &self.start, &self.stop, &mut self.count);
@@ -915,6 +961,7 @@ impl eframe::App for Studio {
             self.status = message;
             self.png_result = None;
         }
+        self.front.tick(ctx, self.port.trim(), self.demo);
         let busy = self.usb_activity().is_some();
         self.usb
             .tick(ctx, &mut self.port, &mut self.ports, self.demo, busy);
@@ -924,17 +971,23 @@ impl eframe::App for Studio {
         if self.job.is_some() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.stop_sweep();
         }
+        self.panel_window(ui.ctx());
         self.files.show(
             ui.ctx(),
             self.port.trim(),
-            !self.demo && self.job.is_none() && self.import_job.is_none() && !self.screens.busy(),
+            !self.demo
+                && self.job.is_none()
+                && self.import_job.is_none()
+                && !self.screens.busy()
+                && !self.front.busy(),
             self.usb.access.clone(),
         );
         let can_capture = !self.demo
             && !self.port.trim().is_empty()
             && self.job.is_none()
             && self.import_job.is_none()
-            && !self.files.busy();
+            && !self.files.busy()
+            && !self.front.busy();
         self.screens.show(
             ui.ctx(),
             self.port.trim(),
@@ -1081,8 +1134,10 @@ impl eframe::App for Studio {
             .default_size(270.)
             .resizable(true)
             .show(ui, |ui| {
-                let controls_enabled =
-                    self.import_job.is_none() && !self.files.busy() && !self.screens.busy();
+                let controls_enabled = self.import_job.is_none()
+                    && !self.files.busy()
+                    && !self.screens.busy()
+                    && !self.front.busy();
                 let scroll_height = (ui.available_height() - 92.).max(0.);
                 ScrollArea::vertical()
                     .max_height(scroll_height)
@@ -1090,6 +1145,9 @@ impl eframe::App for Studio {
                     .show(ui, |ui| {
                         ui.add_space(10.);
                         self.remote.controls(ui);
+                        if ui.button("Instrument front panel…").clicked() {
+                            self.front.open = true;
+                        }
                         ui.add_enabled_ui(controls_enabled && self.job.is_none(), |ui| {
                             self.controls(ui)
                         });

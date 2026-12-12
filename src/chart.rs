@@ -55,6 +55,17 @@ pub fn swr_label(p: Point) -> String {
 }
 // Usr/antenna.c draws the live trace in GOLD (RGB565 0xFE8A). Expand by bit replication.
 pub const TRACE_YELLOW: Color32 = Color32::from_rgb(255, 211, 82);
+pub fn marker_color(id: u32) -> Color32 {
+    // antenna_marker_colors from the firmware, in M1 through M7 order.
+    let colors: [u16; 7] = [0x5dff, 0xfca0, 0xb39f, 0x67d2, 0xfc58, 0xff8b, 0xffff];
+    let c = colors[(id.saturating_sub(1) as usize) % colors.len()];
+    let (r, g, b) = ((c >> 11) as u8, ((c >> 5) & 63) as u8, (c & 31) as u8);
+    Color32::from_rgb(
+        (r << 3) | (r >> 2),
+        (g << 2) | (g >> 4),
+        (b << 3) | (b >> 2),
+    )
+}
 pub const GREEN: Color32 = Color32::from_rgb(91, 222, 179);
 const GRID: Color32 = Color32::from_rgb(52, 65, 77);
 const TEXT: Color32 = Color32::from_rgb(166, 183, 195);
@@ -425,9 +436,9 @@ impl Chart {
                 Align2::LEFT_TOP,
                 format!("M{}", pin.id),
                 FontId::monospace(12.),
-                Color32::WHITE,
+                marker_color(pin.id),
             );
-            trace.circle_stroke(pos, 5., (1.8, Color32::WHITE));
+            trace.circle_stroke(pos, 5., (1.8, marker_color(pin.id)));
             if hover.is_some_and(|h| pos.distance(h) < 10. || rect.expand(3.).contains(h)) {
                 pin_hit = Some((i, pin.id));
             }

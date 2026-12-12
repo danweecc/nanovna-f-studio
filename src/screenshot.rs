@@ -21,7 +21,7 @@ pub(crate) fn read_frame(source: impl Read) -> Result<RgbImage> {
     for _ in 0..4 {
         line.clear();
         stream.by_ref().take(96).read_line(&mut line)?;
-        if !matches!(line.trim(), "" | "capture") {
+        if !matches!(line.trim(), "" | "capture" | "capture frame") {
             break;
         }
     }

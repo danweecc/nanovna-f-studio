@@ -21,6 +21,8 @@ async function api(path, method = "GET", settings) {
 function controls() {
   const idle = online && !pending && state && !state.busy && !state.running;
   el("fields").disabled = !idle;
+  el("pinTools").disabled=!online || pending;
+  for(const id of ["pinMove","pinRemove","pinClear"])el(id).disabled=!el("pinId").value;
   el("run").disabled = !(idle && state.ready);
   el("stopBtn").disabled = !(online && !pending && state && state.running);
 }
@@ -64,6 +66,7 @@ el("customRange").onsubmit=e=>{
 };
 for (const id of ["low","high"]) el(id).oninput=()=>el("high").setCustomValidity("");
 function draw() {
+  if(!el("physical").hidden)return;
   const canvas=el("plot"), w=canvas.clientWidth, h=canvas.clientHeight, ratio=devicePixelRatio||1;
   canvas.width=Math.round(w*ratio); canvas.height=Math.round(h*ratio);
   const c=canvas.getContext("2d"); c.scale(ratio,ratio); c.font="12px system-ui";c.fillStyle="#afc0cb";
@@ -95,30 +98,49 @@ function draw() {
   }
   c.fillText((x0/1e6)+" MHz",left,h-5);c.textAlign="right";c.fillText((x1/1e6)+" MHz",right,h-5);
   c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
-  c.beginPath();c.strokeStyle="#ffff00";c.lineWidth=2;let connect=false;
+  c.beginPath();c.strokeStyle="#ffd352";c.lineWidth=2;let connect=false;
   for(const p of rows){
     if(!Number.isFinite(p[metric])){connect=false;continue;}
     const x=left+(p[0]-x0)/(x1-x0||1)*(right-left), y=bottom-(axis(p[metric])-axisLo)/(axisHi-axisLo)*(bottom-top);
     if(connect)c.lineTo(x,y);else c.moveTo(x,y);connect=true;
   }
   c.stroke();c.restore();
+  c.textAlign="left";
+  for(const pin of state?.pins || []) {
+    const p=pin.sample;
+    if(!p || !Number.isFinite(p[metric]) || p[0]<x0 || p[0]>x1)continue;
+    const x=left+(p[0]-x0)/(x1-x0||1)*(right-left);
+    const y=Math.max(top,Math.min(bottom,bottom-(axis(p[metric])-axisLo)/(axisHi-axisLo)*(bottom-top)));
+    c.strokeStyle=c.fillStyle=pin.color;c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.stroke();
+    c.fillText("M"+pin.id,Math.min(right-23,x+5),Math.max(top+10,y-5));
+  }
 }
-async function refresh(){
+let refreshTask;
+function refresh(){
+  if(!refreshTask)refreshTask=readState().finally(()=>{refreshTask=null;});
+  return refreshTask;
+}
+async function readState(){
   try{
     const s=await api("state");state=s;online=true;el("link").textContent="Studio online";el("pairBox").hidden=true;
-    el("source").textContent=s.source==="Demo"?"Demo source":"USB · "+s.usb+(s.port?" · "+s.port:"");
-    if(!gridEdited)for(const id of ["start","stop","count"])el(id).value=s[id];
+    el("panelUsb").textContent=el("source").textContent=s.source==="Demo"?"Demo source":"USB · "+s.usb+(s.port?" · "+s.port:"");
+    if(!gridEdited){
+      for(const id of ["start","stop","count"])el(id).value=s[id];
+      if(!spanEdited) syncSpan();
+      el("density").value=s.step_hz?"step":"count";if(s.step_hz)el("step").value=s.step_hz;densityControls();
+    }
+    updatePins(s.pins || []);await updateLCD(s);
     if(!repeatEdited)el("repeat").checked=s.repeat;
     el("status").textContent=s.status+(s.running?" · "+s.done+" / "+s.total:"");
     el("progress").hidden=!s.running;
     if(s.running){el("progress").max=s.total;el("progress").value=s.done;}
-    if(revision!==s.revision){
+    if(el("physical").hidden && revision!==s.revision){
       const data=await api("trace");rows=data.rows;revision=data.revision;draw();
     }
     el("trace").textContent=s.samples ? s.traceSource+" · "+s.samples+" points"+(s.samples>rows.length?" · "+rows.length+" displayed":"") : "No completed sweep";
   }catch(e){online=false;const pairing=e.status===401;
     el("pairBox").hidden=!pairing;el("link").textContent=pairing?"Pairing required":"Studio unavailable";
-    el("source").textContent="";el("status").textContent=pairing?"Pair this browser to view the instrument.":e.message+" · Check that Studio is sharing.";el("progress").hidden=true;}
+    el("panelUsb").textContent=el("source").textContent="";el("status").textContent=pairing?"Pair this browser to view the instrument.":e.message+" · Check that Studio is sharing.";el("progress").hidden=true;}
   controls();
 }
 async function poll(){await refresh();setTimeout(poll,document.hidden?3000:900);}
@@ -126,17 +148,17 @@ async function command(name){
   if(pending)return;
   pending=true;controls();el("error").textContent="";
   try{
-    const grid=gridEdited?Object.fromEntries(["start","stop","count"].map(id=>[id,el(id).value])):null;
+    const grid=gridEdited?gridInput():null;
     await api(name,"POST",name==="start"?{grid,repeat:el("repeat").checked}:undefined);
     gridEdited=false;repeatEdited=false;
   }catch(e){el("error").textContent=e.message;}
   await refresh();pending=false;controls();
 }
-for(const id of ["start","stop","count"])el(id).oninput=()=>{gridEdited=true;};
+for(const id of ["start","stop","count","step"])el(id).oninput=()=>{gridEdited=true;};
 el("repeat").onchange=()=>{repeatEdited=true;};
 el("form").onsubmit=e=>{e.preventDefault();if(!el("run").disabled)command("start");};
 el("stopBtn").onclick=()=>command("stop");
-el("metric").onchange=()=>{scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));poll();
+el("metric").onchange=()=>{scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));
 
 el("pairForm").onsubmit=async event=>{
   event.preventDefault();
@@ -148,3 +170,125 @@ el("pairForm").onsubmit=async event=>{
     el("pin").value="";el("pairError").textContent="";await refresh();
   }catch(e){el("pairError").textContent=e.message;}
 };
+
+function densityControls() {
+  const fixed=el("density").value==="step";
+  el("count").hidden=el("count").disabled=fixed;el("step").hidden=el("step").disabled=!fixed;
+}
+function gridInput(){
+  return {start:el("start").value,stop:el("stop").value,count:el("count").value,
+          step_hz:el("density").value==="step"?el("step").valueAsNumber:null};
+}
+el("density").onchange=()=>{gridEdited=true;densityControls();};
+el("maxRange").onclick=()=>{el("start").value="0.05";el("stop").value="1000";gridEdited=true;};
+el("applyGrid").onclick=async()=>{
+  if(!el("form").reportValidity())return;
+  try{await api("grid","POST",gridInput());gridEdited=false;el("error").textContent="";await refresh();}
+  catch(e){el("error").textContent=e.message;}
+};
+let pinSignature="";
+function updatePins(pins){
+  const signature=JSON.stringify(pins);
+  if(signature===pinSignature)return;
+  pinSignature=signature;
+  const list=el("pinId"), old=list.value;
+  list.replaceChildren(...pins.map(p=>new Option("M"+p.id+" · "+p.hz/1e6+" MHz",String(p.id))));
+  if(pins.some(p=>String(p.id)===old))list.value=old;
+  el("pinValues").textContent=pins.map(p=>"M"+p.id+" · "+(p.sample?(Number.isFinite(p.sample[1])?"SWR "+p.sample[1].toFixed(2):"SWR undefined"):"Outside sweep")).join("   ");
+  draw();
+}
+el("pinId").onchange=()=>{
+  const p=state?.pins.find(p=>String(p.id)===el("pinId").value);
+  if(p)el("pinMHz").value=p.hz/1e6;
+};
+el("plot").onclick=e=>{
+  if(!rows.length)return;
+  const rect=el("plot").getBoundingClientRect();
+  const t=Math.min(1,Math.max(0,(e.clientX-rect.left-55)/(rect.width-64)));
+  el("pinMHz").value=(Math.round(rows[0][0]+t*(rows.at(-1)[0]-rows[0][0]))/1e6).toString();
+  el("markers").querySelector("details").open=true;
+};
+async function editPin(op){
+  const data={op};
+  if(op==="remove" || op==="move")data.id=Number(el("pinId").value);
+  if(op==="add" || op==="move"){
+    data.hz=Math.round(el("pinMHz").valueAsNumber*1e6);
+    if(!(data.hz>=50000 && data.hz<=1e9)){el("pinError").textContent="Enter a frequency between 0.05 and 1000 MHz.";return;}
+  }
+  if(op==="clear" && !confirm("Remove all Studio markers?"))return;
+  try{await api("marker","POST",data);el("pinError").textContent="";await refresh();}
+  catch(e){el("pinError").textContent=e.message;}
+}
+for(const [id,op] of [["pinAdd","add"],["pinMin","minimum"],["pinMove","move"],["pinRemove","remove"],["pinClear","clear"]])
+  el(id).onclick=()=>editPin(op);
+
+let spanEdited=false;
+function syncSpan(){
+  const a=el("start").valueAsNumber,b=el("stop").valueAsNumber;
+  if(a<b){el("centre").value=Number(((a+b)/2).toFixed(7));el("span").value=Number((b-a).toFixed(6));}
+}
+for(const id of ["centre","span"])el(id).oninput=()=>{spanEdited=true;};
+for(const id of ["start","stop"])el(id).addEventListener("input",()=>{spanEdited=false;syncSpan();});
+el("setSpan").onclick=()=>{
+  const c=el("centre").valueAsNumber,d=el("span").valueAsNumber;
+  const a=Math.round((c-d/2)*1e6),b=Math.round((c+d/2)*1e6);
+  if(!(a>=50000 && b<=1e9 && a<b)){el("error").textContent="Choose a range within 0.05–1000 MHz.";return;}
+  el("start").value=a/1e6;el("stop").value=b/1e6;gridEdited=true;spanEdited=false;el("error").textContent="";
+};
+el("maxRange").addEventListener("click",()=>{spanEdited=false;syncSpan();});
+
+let lcdFrame=-1,lcdSending=false,nextRead=0;
+function mode(mirror){
+  el("physical").hidden=!mirror;
+  el("hostMode").setAttribute("aria-pressed",String(!mirror));
+  el("mirrorMode").setAttribute("aria-pressed",String(mirror));
+  for(const section of document.querySelectorAll("[data-host]"))section.hidden=mirror;
+  el("livePanel").checked=false;
+  refresh();
+}
+el("hostMode").onclick=()=>mode(false);
+el("mirrorMode").onclick=()=>mode(true);
+el("livePanel").onchange=()=>{nextRead=0;};
+
+async function updateLCD(s){
+  if(el("physical").hidden)return;
+  const ready=s.source==="Instrument" && !!s.port && !s.busy && !s.running && !lcdSending;
+  el("lcdRead").disabled=!ready;
+  el("livePanel").disabled=s.source!=="Instrument" || !s.port;
+  if(el("livePanel").disabled)el("livePanel").checked=false;
+  el("lcdStatus").textContent=s.source==="Demo"?"Select an instrument on the desktop.":s.running?"Studio sweep in progress.":s.panelStatus;
+  if(lcdFrame!==s.panelFrame){
+    lcdFrame=-1;
+    const data=await api("lcd");
+    if(data.image){el("lcd").src="data:image/png;base64,"+data.image;await el("lcd").decode();el("lcd").hidden=false;}
+    else{el("lcd").hidden=true;el("lcd").removeAttribute("src");}
+    lcdFrame=data.frame;
+    el("lcdSave").hidden=!data.image;
+    if(data.image)el("lcdSave").href=el("lcd").src;
+    else {el("lcdSave").removeAttribute("href");if(s.panelStatus)el("livePanel").checked=false;}
+    nextRead=Date.now()+2500;
+  }
+  for(const button of document.querySelectorAll("[data-key]"))button.disabled=!ready || el("lcd").hidden;
+  if(ready && !document.hidden && !el("physical").hidden && el("livePanel").checked && Date.now()>=nextRead){
+    nextRead=Infinity;
+    void panelInput({op:"refresh"});
+  }
+}
+async function panelInput(data){
+  if((data.op!=="refresh" && lcdFrame<0) || lcdSending || !online || state.busy || state.running)return;
+  lcdSending=true;nextRead=Date.now()+2500;
+  try{await api("panel","POST",data);el("lcdError").textContent="";}
+  catch(e){el("lcdError").textContent=e.message;el("livePanel").checked=false;}
+  await refresh();lcdSending=false;
+}
+el("lcdRead").onclick=()=>panelInput({op:"refresh"});
+for (const button of document.querySelectorAll("[data-key]"))
+  button.onclick=()=>panelInput({op:"key",frame:lcdFrame,key:button.dataset.key});
+el("lcd").onclick=e=>{
+  const img=el("lcd"),r=img.getBoundingClientRect();
+  if(!img.complete || !img.naturalWidth)return;
+  const x=Math.floor((e.clientX-r.left)*img.naturalWidth/r.width),y=Math.floor((e.clientY-r.top)*img.naturalHeight/r.height);
+  panelInput({op:"tap",frame:lcdFrame,x,y});
+};
+
+poll();

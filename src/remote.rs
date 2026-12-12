@@ -27,8 +27,22 @@ struct GridInput {
     start: String,
     stop: String,
     count: String,
+    step_hz: Option<u32>,
+}
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum MarkerEdit {
+    Add { hz: u32 },
+    Move { id: u32, hz: u32 },
+    Remove { id: u32 },
+    Clear,
+    Minimum,
 }
 enum Action {
+    Panel(crate::front_panel::Input),
+    Image,
+    Marker(MarkerEdit),
+    Grid(GridInput),
     State,
     Trace,
     Start(Start),
@@ -71,7 +85,7 @@ fn respond(req: Request, status: u16, mime: &str, body: String) {
         .with_header(header("Content-Type",mime)).with_header(header("Cache-Control","no-store"))
         .with_header(header("Referrer-Policy","no-referrer"))
         .with_header(header("X-Content-Type-Options","nosniff"))
-        .with_header(header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"));
+        .with_header(header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"));
     let _ = req.respond(response);
 }
 
@@ -103,9 +117,53 @@ fn handle(req: Request, auth: &str, queue: &mpsc::SyncSender<Message>, ctx: &egu
         return;
     }
     let action = match (req.method(), req.url()) {
+        (&Method::Get, "/api/lcd") => Action::Image,
+        (&Method::Post, "/api/panel") => {
+            let input = req
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("X-Sweep-Settings"))
+                .filter(|h| h.value.len() <= 512)
+                .and_then(|h| serde_json::from_str(h.value.as_str()).ok());
+            let Some(input) = input else {
+                respond(
+                    req,
+                    400,
+                    mime,
+                    json!({"error":"Invalid panel input"}).to_string(),
+                );
+                return;
+            };
+            Action::Panel(input)
+        }
         (&Method::Get, "/api/state") => Action::State,
         (&Method::Get, "/api/trace") => Action::Trace,
         (&Method::Post, "/api/stop") => Action::Stop,
+        (&Method::Post, path @ ("/api/marker" | "/api/grid")) => {
+            let payload = req
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("X-Sweep-Settings"))
+                .map(|h| h.value.as_str())
+                .filter(|s| s.len() <= 512);
+            let action = payload.and_then(|s| {
+                if path == "/api/marker" {
+                    serde_json::from_str(s).ok().map(Action::Marker)
+                } else {
+                    serde_json::from_str(s).ok().map(Action::Grid)
+                }
+            });
+            let Some(action) = action else {
+                respond(
+                    req,
+                    400,
+                    mime,
+                    json!({"error":"Invalid settings"}).to_string(),
+                );
+                return;
+            };
+            action
+        }
         (&Method::Post, "/api/start") => {
             let options = req
                 .headers()
@@ -289,6 +347,50 @@ impl Remote {
 }
 
 impl Studio {
+    fn web_grid(&mut self, g: GridInput) -> Result<()> {
+        let spacing = g
+            .step_hz
+            .map(crate::spacing::Spacing::in_hz)
+            .unwrap_or_default();
+        let grid = spacing.grid(&g.start, &g.stop, &g.count)?;
+        self.spacing = spacing;
+        self.start = g.start;
+        self.stop = g.stop;
+        self.count = grid.count.to_string();
+        Ok(())
+    }
+    fn web_marker(&mut self, edit: MarkerEdit) -> Result<Value> {
+        let valid = |hz: u32| (50_000..=1_000_000_000).contains(&hz);
+        match edit {
+            MarkerEdit::Add { hz } => {
+                ensure!(valid(hz), "Choose 0.05–1000 MHz");
+                self.display.pin(hz);
+            }
+            MarkerEdit::Move { id, hz } => {
+                ensure!(valid(hz), "Choose 0.05–1000 MHz");
+                self.display
+                    .pins
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .ok_or_else(|| anyhow!("Marker has been removed"))?
+                    .hz = hz;
+            }
+            MarkerEdit::Remove { id } => self.display.pins.retain(|p| p.id != id),
+            MarkerEdit::Clear => self.display.pins.clear(),
+            MarkerEdit::Minimum => {
+                let (i, p) = self
+                    .data
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| View::Swr.value(**p).is_finite())
+                    .min_by(|(_, a), (_, b)| View::Swr.value(**a).total_cmp(&View::Swr.value(**b)))
+                    .ok_or_else(|| anyhow!("No finite SWR measurement"))?;
+                self.display.pin(p.hz);
+                self.marker = i;
+            }
+        }
+        Ok(json!({}))
+    }
     pub(crate) fn web_requests(&mut self, ctx: &egui::Context) {
         while let Some(msg) = self
             .remote
@@ -301,17 +403,34 @@ impl Studio {
             }
             let busy = self.closing
                 || self.import_job.is_some()
+                || self.front.busy()
                 || self.screens.busy()
                 || self.files.busy();
             let result: Result<Value> = match msg.action {
+                Action::Panel(input) => self.operate_panel(input).map(|()| json!({})),
+                Action::Image => Ok(json!({"frame":self.front.version,"image":self.front.png})),
+                Action::Marker(edit) => self.web_marker(edit),
+                Action::Grid(g) => (|| {
+                    ensure!(
+                        !busy && self.job.is_none(),
+                        "Finish the active operation first"
+                    );
+                    self.web_grid(g)?;
+                    Ok(json!({}))
+                })(),
                 Action::State => {
+                    let pins:Vec<_>=self.display.pins.iter().map(|pin|{
+                        let c=crate::chart::marker_color(pin.id);
+                        let sample=crate::settings::nearest(&self.data,pin.hz).map(|i|{let p=self.data[i];[p.hz as f64,View::Swr.value(p),View::S11.value(p),View::S21.value(p)]});
+                        json!({"id":pin.id,"hz":pin.hz,"color":format!("#{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()),"sample":sample})
+                    }).collect();
                     let grid = self.spacing.grid(&self.start, &self.stop, &self.count).ok();
                     Ok(
                         json!({"status":self.status,"running":self.job.is_some(),"busy":busy,
                             "ready":self.demo || !self.port.trim().is_empty(),"repeat":self.repeat,
                             "done":self.job.as_ref().map(|j|j.done.load(Ordering::Relaxed)),
                             "total":self.job.as_ref().map(|j|j.total),"source":if self.demo{"Demo"}else{"Instrument"},
-                            "usb":self.usb.status_label(self.usb_activity()), "port":self.port, "traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
+                            "usb":self.usb.status_label(self.usb_activity()), "port":self.port, "panelFrame":self.front.version,"panelStatus":self.front.status,"panelBusy":self.front.busy(),"pins":pins,"step_hz":self.spacing.fixed.then(||self.spacing.step_hz().ok()).flatten(),"traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
                             "start":self.start,"stop":self.stop,"count":grid.map(|g|g.count.to_string()).unwrap_or_else(||self.count.clone())
                         }),
                     )
@@ -347,26 +466,15 @@ impl Studio {
                         self.start.clone(),
                         self.stop.clone(),
                         self.count.clone(),
-                        self.spacing.fixed,
+                        self.spacing.clone(),
                         self.repeat,
                     );
                     if let Some(g) = options.grid {
-                        let spacing = crate::spacing::Spacing::default();
-                        spacing.grid(&g.start, &g.stop, &g.count)?;
-                        self.start = g.start;
-                        self.stop = g.stop;
-                        self.count = g.count;
-                        self.spacing.fixed = false;
+                        self.web_grid(g)?;
                     }
                     self.repeat = options.repeat;
                     if let Err(e) = self.launch(ctx.clone()) {
-                        (
-                            self.start,
-                            self.stop,
-                            self.count,
-                            self.spacing.fixed,
-                            self.repeat,
-                        ) = old;
+                        (self.start, self.stop, self.count, self.spacing, self.repeat) = old;
                         return Err(e);
                     }
                     Ok(json!({}))
@@ -442,6 +550,29 @@ mod tests {
         let rows = body["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 101);
         assert_eq!(rows[0][0], 7e6);
+        for (endpoint, payload) in [
+            (
+                "/api/grid",
+                r#"{"start":"7","stop":"7.3","count":"2","step_hz":10000}"#,
+            ),
+            ("/api/marker", r#"{"op":"add","hz":7110000}"#),
+            ("/api/marker", r#"{"op":"move","id":1,"hz":7150000}"#),
+        ] {
+            assert!(call(&mut app, "POST", endpoint, &token, payload).starts_with("HTTP/1.1 200"));
+        }
+        assert_eq!(app.count, "31");
+        assert_eq!(app.display.pins[0].hz, 7_150_000);
+        assert!(
+            call(
+                &mut app,
+                "POST",
+                "/api/panel",
+                &token,
+                r#"{"op":"refresh"}"#
+            )
+            .starts_with("HTTP/1.1 409")
+        );
+        assert!(call(&mut app, "GET", "/api/lcd", "wrong", "").starts_with("HTTP/1.1 401"));
         app.remote.session = None;
         let deadline = Instant::now() + Duration::from_secs(3);
         while TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {

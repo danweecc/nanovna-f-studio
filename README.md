@@ -16,7 +16,9 @@ Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **In
 
 Open **Remote web control** in the desktop sidebar, then click **Share on local network**. Scan the QR code on a phone connected to the same network, or use **Copy pairing link**. If you type the plain address, enter the eight-digit pairing code from Studio. The top-right indicator reports the browser connection to Studio. The USB status appears beside Sweep controls after pairing. If your firewall asks, allow Studio on your private network. Sharing starts off each time Studio opens.
 
-The web page shows the latest completed trace and sweep progress. Choose SWR, S11 or S21, change the frequency range and point count, run a single or repeating sweep, or stop the active sweep. The desktop selects the instrument or Demo source, channels and calibration. Running with unchanged frequency controls uses the desktop grid, including fixed-step mode. Editing the web grid switches to point-count mode. On the SWR chart, **SWR scale** defaults to 1â€“3. Choose a preset, **Auto**, or **Custom** for minimum, maximum and logarithmic scaling. The range applies immediately to the completed trace and persists across repeat sweeps. The phone plots up to 2,048 evenly spaced samples. Studio retains the full sweep.
+Choose **Studio sweep** for USB measurements or **Instrument screen** to operate the analyzer’s own menus. Switching views keeps a running sweep active. The instrument screen can refresh automatically while visible, and **Save screen PNG** downloads the last captured frame.
+
+**Studio sweep** shows the latest completed trace and sweep progress. Choose SWR, S11 or S21, change the frequency range and point count, run a single or repeating sweep, or stop the active sweep. The desktop selects the instrument or Demo source, channels and calibration. Running with unchanged frequency controls uses the desktop grid, including fixed-step mode. Use the density selector to choose points or a frequency step in Hz. On the SWR chart, **SWR scale** defaults to 1â€“3. Choose a preset, **Auto**, or **Custom** for minimum, maximum and logarithmic scaling. The range applies immediately to the completed trace and persists across repeat sweeps. The phone plots up to 2,048 evenly spaced samples. Studio retains the full sweep.
 
 Anyone with the pairing link can control sweeps while sharing is on. Use a trusted local network because the connection uses HTTP. **Turn off sharing** or close Studio to revoke the link. A new session generates a fresh link.
 
@@ -59,6 +61,12 @@ The peak button moves both cursors to maximum sampled S21. The âˆ’3 dB edges use
 **Capture reference** freezes one displayed sweep in memory before normalization. Repeat the sweep on the same frequency grid for amber overlays and cursor differences. To reuse a saved reference, open its Studio CSV, capture it and then load or measure the next sweep. Keep the same measurement plane and calibration. **Normalize S21** divides the complex transmission by that reference. It hides the transmission overlay and leaves reflection available for direct comparison. Missing or zero reference transmission produces a gap. Changing the grid disables normalization. CSV export in VNA uses the displayed complex values including any active normalization. PNG saves the visible workspace.
 
 **Desktop calibration** provides open, short and load correction for reflection and thru tracking for transmission. Capture each standard after its sweep on the same grid, then enable **Apply calibration**. The VNA workspace uses the forward measurements S11 and S21.
+
+## Instrument front panel
+
+Choose **Instrument front panel** in Studio or on the paired phone, then **Read screen**. Click or tap the displayed LCD to operate the physical instrument’s menus. **Up**, **Down**, **Press** and **Hold** operate its navigation button. Studio reads the screen again after each input. Use **Read screen** after someone changes a setting on the instrument. The panel shares USB access with sweeps and requires firmware that answers the `capture panel` capability probe.
+
+The desktop and phone sweep controls share a Studio frequency grid and numbered markers. Set start and stop, or use centre and span. Choose a point count or a step in Hz. Pin a frequency or the lowest measured SWR, move a pin, or remove it. The trace uses the firmware’s Gold colour (#FFD352), and numbered markers use its antenna marker palette. To change markers or settings on the instrument itself, use its mirrored front panel.
 
 ## Instrument settings and markers
 

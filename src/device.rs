@@ -64,6 +64,12 @@ pub(crate) fn fnv1a(data: &[u8]) -> u32 {
 pub struct Usb(Box<dyn serialport::SerialPort>, Duration);
 impl Usb {
     pub fn capture(&mut self) -> Result<image::RgbImage> {
+        self.read_lcd("capture")
+    }
+    pub fn panel_capture(&mut self) -> Result<image::RgbImage> {
+        self.read_lcd("capture frame")
+    }
+    fn read_lcd(&mut self, command: &str) -> Result<image::RgbImage> {
         // A frame is binary and much larger than the text console response limit.
         struct Stream<'a>(&'a mut dyn serialport::SerialPort, Instant);
         impl Read for Stream<'_> {
@@ -85,7 +91,7 @@ impl Usb {
                 ))
             }
         }
-        self.0.write_all(b"capture\r")?;
+        self.0.write_all(format!("{command}\r").as_bytes())?;
         crate::screenshot::read_frame(Stream(&mut *self.0, Instant::now() + self.1))
     }
 

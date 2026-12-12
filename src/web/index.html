@@ -1,13 +1,23 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NanoVNA-F Studio · Remote</title><link rel="stylesheet" href="/studio.css"><script defer src="/studio.js"></script></head>
 <body><main>
-<header><div><small>NanoVNA-F Studio</small><h1>Remote sweep</h1></div><span id="link">Connecting…</span></header>
+<header><div><small>NanoVNA-F Studio</small><h1>Remote control</h1></div><span id="link">Connecting…</span></header>
+<nav aria-label="Remote control mode"><button id="hostMode" aria-pressed="true">Studio sweep</button><button id="mirrorMode" aria-pressed="false">Instrument screen</button></nav>
 <section id="pairBox" hidden><h2>Pair this browser</h2><form id="pairForm"><label>Enter the eight-digit code shown under Remote web control in Studio.<input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}" required></label><button>Pair with Studio</button></form><p id="pairError" role="alert"></p></section>
-<section><div class="row"><h2>Measurement</h2><select id="metric" aria-label="Trace"><option value="1">SWR</option><option value="2">S11 · dB</option><option value="3">S21 · dB</option></select></div>
+<section data-host><div class="row"><h2>Measurement</h2><select id="metric" aria-label="Trace"><option value="1">SWR</option><option value="2">S11 · dB</option><option value="3">S21 · dB</option></select></div>
 <div id="swrScale"><label>SWR scale <select id="range"><option value="auto">Auto</option><option value="2">1–2</option><option value="3" selected>1–3</option><option value="5">1–5</option><option value="10">1–10</option><option value="20">1–20</option><option value="custom">Custom</option></select></label>
 <form id="customRange" hidden><label>From<input id="low" type="number" min="1" max="1e16" step="any" value="1" required></label><label>To<input id="high" type="number" min="1" max="1e16" step="any" value="5" required></label><label class="check"><input id="logScale" type="checkbox">Log</label><button>Apply</button></form></div>
 <canvas id="plot" aria-label="Last completed sweep, frequency in MHz"></canvas><p id="clipped" hidden></p><p id="trace">Waiting for Studio</p></section>
-<section><div class="row"><h2>Sweep controls</h2><span id="source"></span></div>
-<form id="form"><fieldset id="fields" disabled><div class="grid"><label>Start · MHz<input id="start" type="number" step="any" min=".05" max="1000" required></label><label>Stop · MHz<input id="stop" type="number" step="any" min=".05" max="1000" required></label><label>Points<input id="count" type="number" min="2" step="1" required></label></div><label class="check"><input id="repeat" type="checkbox">Repeat sweep</label></fieldset>
+<section data-host><div class="row"><h2>Sweep controls</h2><span id="source"></span></div>
+<form id="form"><fieldset id="fields" disabled><div class="grid"><label>Start · MHz<input id="start" type="number" step="any" min=".05" max="1000" required></label><label>Stop · MHz<input id="stop" type="number" step="any" min=".05" max="1000" required></label><label><select id="density" aria-label="Sweep density"><option value="count">Points</option><option value="step">Step · Hz</option></select><input id="count" type="number" min="2" step="1" required><input id="step" type="number" min="1" step="1" value="10000" hidden></label></div><details><summary>Range options</summary><div class="tools"><label>Centre · MHz<input id="centre" type="number" step="any"></label><label>Span · MHz<input id="span" type="number" step="any"></label><button type="button" id="setSpan">Use centre and span</button></div><div class="tools"><button id="applyGrid" type="button">Apply range</button><button id="maxRange" type="button">Max range</button></div></details><label class="check"><input id="repeat" type="checkbox">Repeat sweep</label></fieldset>
 <div class="buttons"><button id="run" disabled>Run sweep</button><button id="stopBtn" type="button" disabled>Stop</button></div></form>
-<progress id="progress" hidden></progress><p id="status" role="status"></p><p id="error" role="alert"></p></section></main></body></html>
+<progress id="progress" hidden></progress><p id="status" role="status"></p><p id="error" role="alert"></p></section>
+<section id="markers" data-host><details><summary>Markers</summary><p id="pinValues"></p>
+<fieldset id="pinTools" disabled><label>Marker <select id="pinId" aria-label="Marker"></select></label>
+<label>Frequency · MHz<input id="pinMHz" type="number" step="any" min=".05" max="1000"></label>
+<div class="tools"><button id="pinAdd">Add</button><button id="pinMin">Lowest SWR</button><button id="pinMove">Move</button><button id="pinRemove">Remove</button><button id="pinClear">Clear all</button></div></fieldset><p id="pinError" role="alert"></p></details></section>
+<section id="physical" hidden><div class="row"><h2>Instrument screen</h2><span id="panelUsb"></span></div>
+<p>Read the screen, then tap a menu or use the instrument keys.</p>
+<div class="tools"><button id="lcdRead" disabled>Read screen</button><button disabled data-key="up">Up</button><button disabled data-key="down">Down</button><button disabled data-key="press">Press</button><button disabled data-key="hold">Hold</button></div>
+<label class="check"><input id="livePanel" type="checkbox" disabled>Refresh automatically</label><a id="lcdSave" download="NanoVNA-F-screen.png" hidden>Save screen PNG</a>
+<img id="lcd" hidden alt="Physical instrument screen"><p id="lcdStatus" role="status"></p><p id="lcdError" role="alert"></p></section></main></body></html>
