@@ -44,8 +44,8 @@ body.chart-view main {padding:0;max-width:none}
 .chart-view #measurement {margin:0;padding:0;border:0;border-radius:0;height:100vh;height:100dvh;
   display:flex;flex-direction:column;background:#10171c}
 .chart-view #measurement > .row,.chart-view #swrScale,.chart-view #trace {display:none}
-.chart-view #chartBar {display:flex;align-items:center;gap:5px;padding:4px 7px;flex-wrap:wrap}
-#chartBar button,#chartBar select {font-size:14px;padding:4px 8px;min-height:38px}
+.chart-view #chartBar {display:flex;align-items:center;gap:5px;padding:2px 5px;flex-wrap:wrap}
+#chartBar button,#chartBar select {font-size:14px;padding:3px 8px;min-height:34px}
 #chartBar #quickMarkers[aria-pressed=true] {color:#72e2be;border-color:#509888}
 #chartSource {order:1;flex:1;text-align:right;font-size:12px;color:#78e1c1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 #chartBar #run,#chartBar #stopBtn,#chartBar #expand {order:2;flex:none}
@@ -55,33 +55,33 @@ body.chart-view main {padding:0;max-width:none}
 #optionsPanel #lineMode {font-size:14px;min-height:36px}
 #optionsPanel > .row {border-bottom:1px solid #34434e}
 #optionsPanel > .row button {min-height:36px}
-@media(max-width:560px){#chartSource{display:none}#chartBar #run,#chartBar #stopBtn{margin-left:auto}}
-@media(max-width:520px) and (orientation:portrait){
-  header > div small,#measurement h2 {display:none}
-  header {margin:0 0 6px}
-  h1 {font-size:19px}
-  nav button {font-size:14px;flex:1;padding:5px}
-  #measurement {padding:7px;margin:6px 0}
-  #measurement > .row .tools {width:auto;flex:1;flex-wrap:nowrap}
-  #measurement .tools select {min-width:0;flex:1;padding:4px}
-  #maximize {order:1}
-  #measurement .row {flex-wrap:nowrap}
-  canvas {height:44dvh}
+
+@media(max-width:560px) {
+  #chartBar #chartSource {display:block;flex:1 1 68px;text-align:left}
+  #chartBar #clipped {margin:0;flex:1 0 auto}
+  #chartBar #quickMarkers {margin-right:auto}
+  #chartBar #run,#chartBar #stopBtn {margin-left:auto}
+  #chartBar #expand {width:36px}
+  #chartBar #metric,#chartBar #range {max-width:24vw}
+  #chartBar #options,#chartBar #quickMarkers {flex:1}
+  #chartBar #chartSource {order:1;flex-basis:40%}
+  #chartBar #clipped {order:1}
+  #optionsPanel nav {flex-wrap:wrap}
 }
 #chartBar #stopBtn {flex:none;background:#8a342e}
 #chartBar #expand {display:block;font-size:21px;line-height:1;width:40px}
-.chart-view .plot-frame {min-height:0;flex:1;margin:0 6px}
+.chart-view .plot-frame {min-height:0;flex:1;margin:0 4px}
 .chart-view canvas {margin:0;height:100%;position:absolute;inset:0}
 .chart-view #clipped,.chart-view #error {font-size:12px;margin:0 8px}
 .chart-view #clipped:empty,.chart-view #error:empty {display:none}
-.chart-view #status {font-size:12px;margin:0 8px;color:#afc0cb}
+
 .chart-view #progress {height:3px;margin:0}
 .chart-view.focus #chartBar {position:absolute;right:0;top:0;z-index:2}
 .chart-view.focus #chartBar > :not(#expand),.chart-view.focus #clipped {display:none}
 .chart-view.focus #expand {opacity:.72}
 .chart-view.focus .plot-frame {margin-right:42px}
 @media(max-width:650px){
-  #chartBar {gap:3px}
+  .chart-view #chartBar {gap:3px}
   #chartBar button,#chartBar select {font-size:13px;padding:3px 5px}
 
 }

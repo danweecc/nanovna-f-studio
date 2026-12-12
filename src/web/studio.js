@@ -123,7 +123,8 @@ function draw() {
   const c=canvas.getContext("2d"); c.scale(ratio,ratio); c.font="12px system-ui";c.fillStyle="#afc0cb";
   const metric=Number(el("metric").value), values=rows.map(p=>p[metric]).filter(Number.isFinite);
   el("clipped").hidden=true;
-  const left=55, right=w-9, top=14, bottom=h-38;
+  const compact=document.body.classList.contains("chart-view");
+  const left=compact?40:55, right=w-(compact?3:9), top=compact?9:14, bottom=h-(compact?20:38);
   const guides=el("plotGuides");
   Object.assign(guides.style,{left:left+"px",top:top+"px",width:Math.max(0,right-left)+"px",height:Math.max(0,bottom-top)+"px"});
   const x0=rows.length?rows[0][0]:Number(state?.start)*1e6;
@@ -137,7 +138,9 @@ function draw() {
       c.textAlign=i===0?"left":i===columns?"right":"center";
       c.fillText(String(Math.round(x0+(x1-x0)*i/columns)/1e6),x,bottom+15);
     }
-    c.textAlign="center";c.fillText("Frequency (MHz)",(left+right)/2,h-5);c.textAlign="left";
+    c.textAlign="left";
+    if(compact)c.fillText("MHz",0,bottom+15);
+    else {c.textAlign="center";c.fillText("Frequency (MHz)",(left+right)/2,h-5);c.textAlign="left";}
   }
   if (!values.length) {c.fillText(rows.length?"No finite values for this trace":"Run a sweep to view its trace",12,h/2);return;}
   let lo=Math.min(...values), hi=Math.max(...values);
@@ -148,7 +151,7 @@ function draw() {
     log=scale.range==="custom"?scale.log:scale.range==="auto" && hi>10;
     const outside=values.filter(v=>v<lo || v>hi).length;
     if(outside) {
-      el("clipped").textContent=outside+" displayed sample"+(outside===1?"":"s")+" outside scale";
+      el("clipped").textContent=compact ? outside+" off scale" : outside+" displayed sample"+(outside===1?"":"s")+" outside scale";
       el("clipped").hidden=false;
     }
   } else if(lo===hi){lo-=0.5;hi+=0.5;}
@@ -159,7 +162,7 @@ function draw() {
     const y=bottom+(top-bottom)*i/4;
     c.strokeStyle="#34434e";c.beginPath();c.moveTo(left,y);c.lineTo(right,y);c.stroke();
     const tick=axisLo+(axisHi-axisLo)*i/4;
-    c.fillText(Number((log?Math.exp(tick):tick).toPrecision(4)).toString(),0,y+4);
+    c.fillText(Number((log?Math.exp(tick):tick).toPrecision(4)).toString(),0,y+4,left-4);
   }
   c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
   c.beginPath();c.strokeStyle="#ffd352";c.lineWidth=2;
@@ -215,7 +218,7 @@ async function readState(){
   chartLayout();
 }
 // Move the live controls so rotating a phone preserves edits and event handlers.
-const shortScreen=matchMedia("(orientation: landscape) and (max-height: 560px)");
+const shortScreen=matchMedia("(orientation: landscape) and (max-height: 560px), (max-width: 520px)");
 const drawer=el("optionsPanel"), bar=el("chartBar"), chart=el("measurement");
 const homes=new Map();
 let focused=false;
@@ -237,8 +240,9 @@ function chartLayout(){
     if(compact){
       for(const node of [document.querySelector("header"),document.querySelector("nav"),el("lineMode"),el("customRange"),el("sweepSettings"),el("markers")])relocate(node,drawer);
       for(const id of ["metric","range"])relocate(el(id),bar,el("quickMarkers"));
+      relocate(el("clipped"),bar,el("chartSource"));
       for(const id of ["run","stopBtn"])relocate(el(id),bar,el("expand"));
-      for(const id of ["progress","status","error"])relocate(el(id),chart);
+      for(const id of ["progress","error"])relocate(el(id),chart);
       el("range").setAttribute("aria-label","SWR scale");
     }else{
       drawer.close();
@@ -254,8 +258,7 @@ function chartLayout(){
     el("customRange").hidden=el("range").hidden || scale.range!=="custom";
     el("run").hidden=!!state?.running;
     el("stopBtn").hidden=!state?.running;
-    el("status").hidden=online && !state?.running;
-    if(!online)el("status").textContent=el("link").textContent;
+    el("status").hidden=false;
   }
 }
 shortScreen.addEventListener("change",()=>{focused=false;chartLayout();});
