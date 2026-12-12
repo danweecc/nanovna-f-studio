@@ -811,7 +811,7 @@ impl eframe::App for Studio {
             },
         );
     }
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         if self.import_job.as_ref().is_some_and(|j| j.is_finished()) {
             match self.import_job.take().unwrap().join() {
                 Ok(Ok(p)) => self.apply_import(p),
@@ -820,11 +820,7 @@ impl eframe::App for Studio {
             }
         }
         if self.import_job.is_some() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(120));
-        }
-        if self.job.is_some() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            self.stop_sweep();
+            ctx.request_repaint_after(std::time::Duration::from_millis(120));
         }
         if self.job.as_ref().is_some_and(|j| j.handle.is_finished()) {
             let job = self.job.take().unwrap();
@@ -866,7 +862,7 @@ impl eframe::App for Studio {
                     if self.repeat
                         && !self.closing
                         && !job.cancel.load(Ordering::Relaxed)
-                        && let Err(e) = self.launch(ui.ctx().clone())
+                        && let Err(e) = self.launch(ctx.clone())
                     {
                         self.status = format!("{e:#}")
                     }
@@ -882,20 +878,26 @@ impl eframe::App for Studio {
             }
         }
         if let Some(job) = &self.job {
-            if ui.ctx().input(|i| i.viewport().close_requested()) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(120));
+            if ctx.input(|i| i.viewport().close_requested()) {
                 self.closing = true;
                 job.cancel.store(true, Ordering::Relaxed);
-                ui.ctx().send_viewport_cmd(ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.status = "Finishing the current command before closing".into();
             }
         } else if self.closing {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+            ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         if let Some(message) = self.png_result.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.status = message;
             self.png_result = None;
         }
-        self.web_requests(ui.ctx());
+        self.web_requests(ctx);
+    }
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if self.job.is_some() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.stop_sweep();
+        }
         self.files.show(
             ui.ctx(),
             self.port.trim(),
