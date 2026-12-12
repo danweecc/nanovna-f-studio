@@ -12,6 +12,14 @@ Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna
 
 Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **Instrument**, select the USB serial port and enter a sweep range. The `--demo` launch option immediately runs the simulated sweep.
 
+## Remote web control
+
+Open **Remote web control** in the desktop sidebar, then click **Share on local network**. Scan the QR code on a phone connected to the same network, or use **Copy pairing link**. If your firewall asks, allow Studio on your private network. Sharing starts off each time Studio opens.
+
+The web page shows the latest completed trace and sweep progress. Choose SWR, S11 or S21, change the frequency range and point count, run a single or repeating sweep, or stop the active sweep. The desktop selects the instrument or Demo source, channels and calibration. Running with unchanged frequency controls uses the desktop grid, including fixed-step mode. Editing the web grid switches to point-count mode. The phone plots up to 2,048 evenly spaced samples. Studio retains the full sweep.
+
+Anyone with the pairing link can control sweeps while sharing is on. Use a trusted local network because the connection uses HTTP. **Turn off sharing** or close Studio to revoke the link. A new session generates a fresh link.
+
 ## Faster antenna sweeps
 
 In **Instrument** mode, leave **Also measure S21** off for antenna work. The USB status menu shows **S11-only hostscan** when the device replies `s11 1` to `hostscan s11`. Studio sends `hostscan s11 START STOP COUNT` for up to 64 points at a time. It shortens a batch if needed to preserve the exact desktop frequencies. A 501-point sweep from 50 kHz to 1 GHz takes eight commands. Each row carries the frequency and two hexadecimal float32 words. The front-panel grid and calibration stay in place. Stop takes effect at the next batch boundary.

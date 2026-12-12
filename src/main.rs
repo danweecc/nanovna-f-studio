@@ -9,6 +9,7 @@ mod device;
 mod efhw;
 mod instrument_cal;
 mod instrument_files;
+mod remote;
 mod screenshot;
 mod settings;
 mod spacing;
@@ -114,6 +115,7 @@ struct Preferences {
     use_instrument_cal: bool,
 }
 struct Studio {
+    remote: remote::Remote,
     spacing: spacing::Spacing,
     efhw: efhw::Analyzer,
     usb: connection::Monitor,
@@ -163,6 +165,7 @@ struct Studio {
 impl Studio {
     fn new() -> Self {
         Self {
+            remote: Default::default(),
             spacing: Default::default(),
             efhw: Default::default(),
             usb: Default::default(),
@@ -371,6 +374,7 @@ impl Studio {
         Ok(())
     }
     fn rebuild(&mut self) {
+        self.remote.changed();
         self.data = if self.cal.enabled {
             Arc::new(self.cal.apply(&self.raw))
         } else if let Some(cal) = &self.correction {
@@ -891,6 +895,7 @@ impl eframe::App for Studio {
             self.status = message;
             self.png_result = None;
         }
+        self.web_requests(ui.ctx());
         self.files.show(
             ui.ctx(),
             self.port.trim(),
@@ -1083,6 +1088,7 @@ impl eframe::App for Studio {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add_space(10.);
+                        self.remote.controls(ui);
                         ui.add_enabled_ui(controls_enabled && self.job.is_none(), |ui| {
                             self.controls(ui)
                         });
