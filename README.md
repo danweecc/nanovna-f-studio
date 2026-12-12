@@ -20,7 +20,11 @@ Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **In
 
 ![Studio’s mobile web server showing the same demo sweep and controls in a landscape phone browser](docs/screenshots/remote-sweep.png)
 
-In landscape and portrait, the sweep grid uses about three quarters of the phone browser viewport. Tap **Controls** to edit the sweep or switch to the instrument screen. Tap **Markers** to hide or restore the labels, or use the expand button for a chart-only view.
+The sweep grid uses about 80% of the phone browser viewport in landscape and 75% in portrait. [Preview portrait mode](docs/screenshots/portrait.png).
+
+Pinch horizontally for frequency, vertically for the reading, or diagonally for both. Drag with one finger to pan and double-tap to reset. With a mouse, scroll over either axis, drag the chart and right-click to reset. The view stays in place during repeated sweeps. Zooming uses the samples already on the phone and leaves the instrument settings alone.
+
+Tap **Controls** to edit the sweep or switch to the instrument screen. Tap **Markers** to hide or restore the labels, or use the expand button for a chart-only view.
 
 Connect your phone and computer to the same trusted local network. **Studio online** confirms that the browser has connected to the desktop app. Check **Sweep controls** for the instrument’s USB status.
 

@@ -44,6 +44,7 @@ function scaleControls() {
   el("customRange").hidden=scale.range!=="custom";
 }
 function saveScale() {
+  yView=null;
   try {localStorage.setItem("studio-swr-scale",JSON.stringify(scale));} catch {}
   scaleControls();
   draw();
@@ -116,6 +117,93 @@ function tracePath(rows, metric, sinc, width, vertex) {
     first=end+1;
   }
 }
+// Browser-local view in Hz and transformed vertical units. Never change the acquisition grid.
+let xView=null, yView=null, axes=null;
+const plot=el("plot"), fingers=new Map();
+let gesture=null, lastTap=null, moved=false, tapTimer;
+function fitWindow(start,width,min,max,smallest){
+  width=Math.min(max-min,Math.max(smallest,width));
+  start=Math.max(min,Math.min(max-width,start));
+  return [start,start+width];
+}
+function resetView(){
+  clearTimeout(tapTimer);
+  xView=yView=lastTap=null;
+  draw();
+}
+function shift(pair,from,to,zoom,min,max,smallest){
+  const span=pair[1]-pair[0];
+  const width=Math.min(max-min,Math.max(smallest,span/zoom));
+  return fitWindow(pair[0]+span*from-width*to,width,min,max,smallest);
+}
+function transform(a,start,end,zx,zy){
+  const r=el("plotGuides").getBoundingClientRect();
+  if(!r.width || !r.height)return;
+  if(zx!==1 || start.x!==end.x){
+    xView=shift(a.x,(start.x-r.left)/r.width,(end.x-r.left)/r.width,zx,a.min,a.max,a.step);
+    if(xView[1]-xView[0]>=a.max-a.min)xView=null;
+  }
+  if(zy!==1 || start.y!==end.y){
+    yView={log:a.log,pair:shift(a.y,(r.bottom-start.y)/r.height,(r.bottom-end.y)/r.height,zy,a.floor,a.ceiling,a.smallest)};
+  }
+  draw();
+}
+function contact(){
+  const [a,b]=fingers.values();
+  if(!b)return a;
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,dx:Math.abs(a.x-b.x),dy:Math.abs(a.y-b.y)};
+}
+plot.onpointerdown=e=>{
+  if(!axes || e.button!==0 || fingers.size>=2)return;
+  plot.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  moved=fingers.size>1;
+  gesture={start:contact(),axes};
+  if(moved){clearTimeout(tapTimer);lastTap=null;}
+};
+plot.addEventListener("pointermove",e=>{
+  if(!fingers.has(e.pointerId))return;
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const p=contact(), s=gesture.start;
+  if(!moved && Math.hypot(p.x-s.x,p.y-s.y)<5)return;
+  moved=true;
+  // Lock a mostly horizontal or vertical pinch to its intended axis.
+  const horizontal=s.dx>=24 && s.dx>=s.dy*.45;
+  const vertical=s.dy>=24 && s.dy>=s.dx*.45;
+  if(fingers.size===2){
+    if(!horizontal)p.x=s.x;
+    if(!vertical)p.y=s.y;
+  }
+  transform(gesture.axes,s,p,horizontal?Math.max(1,p.dx)/s.dx:1,vertical?Math.max(1,p.dy)/s.dy:1);
+});
+function releasePointer(e){
+  if(!fingers.delete(e.pointerId))return;
+  if(fingers.size){gesture={start:contact(),axes};return;}
+  if(moved || e.type!=="pointerup" || !axes)return;
+  const now=performance.now();
+  if(lastTap && now-lastTap.time<330 && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<28){
+    resetView();return;
+  }
+  lastTap={time:now,x:e.clientX,y:e.clientY};
+  const r=el("plotGuides").getBoundingClientRect();
+  const t=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));
+  const hz=Math.round(axes.x[0]+t*(axes.x[1]-axes.x[0]));
+  clearTimeout(tapTimer);
+  tapTimer=setTimeout(()=>{
+    el("pinMHz").value=String(hz/1e6);
+    el("markers").querySelector("details").open=true;
+  },340);
+}
+for(const type of ["pointerup","pointercancel","lostpointercapture"])plot.addEventListener(type,releasePointer);
+plot.oncontextmenu=e=>{e.preventDefault();if(e.pointerType!=="touch")resetView();};
+plot.addEventListener("wheel",e=>{
+  if(!axes || e.ctrlKey)return;
+  const r=el("plotGuides").getBoundingClientRect();
+  if(e.clientX>=r.left && e.clientY<r.bottom)return;
+  e.preventDefault();
+  const p={x:e.clientX,y:e.clientY}, z=e.deltaY<0?1.25:.8;
+  transform(axes,p,p,e.clientX<r.left?1:z,e.clientX<r.left?z:1);
+},{passive:false});
 function draw() {
   if(!el("physical").hidden)return;
   const canvas=el("plot"), w=canvas.clientWidth, h=canvas.clientHeight, ratio=devicePixelRatio||1;
@@ -124,11 +212,19 @@ function draw() {
   const metric=Number(el("metric").value), values=rows.map(p=>p[metric]).filter(Number.isFinite);
   el("clipped").hidden=true;
   const compact=document.body.classList.contains("chart-view");
-  const left=compact? (w<380?32:40) :55, right=w-(compact?3:9), top=compact?9:14, bottom=h-(compact?20:38);
+  const wide=compact && w>h && h<560;
+  const left=wide?35:compact?(w<380?32:40):55, right=w-(compact?3:9);
+  const top=wide?6:compact?9:14, bottom=h-(wide?17:compact?20:38);
   const guides=el("plotGuides");
   Object.assign(guides.style,{left:left+"px",top:top+"px",width:Math.max(0,right-left)+"px",height:Math.max(0,bottom-top)+"px"});
-  const x0=rows.length?rows[0][0]:Number(state?.start)*1e6;
-  const x1=rows.length?rows[rows.length-1][0]:Number(state?.stop)*1e6;
+  axes=null;
+  const min=rows.length?rows[0][0]:Number(state?.start)*1e6;
+  const max=rows.length?rows[rows.length-1][0]:Number(state?.stop)*1e6;
+  const step=4*(max-min)/Math.max(1,rows.length-1);
+  if(xView && rows.length){
+    xView=xView[0]>=max || xView[1]<=min ? null : fitWindow(xView[0],xView[1]-xView[0],min,max,step);
+  }
+  const [x0,x1]=xView || [min,max];
   if(Number.isFinite(x0) && x1>x0 && right>left){
     const columns=Math.min(8,Math.max(1,Math.floor((right-left)/105)),Math.max(1,Math.round(x1-x0)));
     c.strokeStyle="#34434e";
@@ -149,14 +245,24 @@ function draw() {
     lo=scale.range==="custom"?scale.low:1;
     hi=scale.range==="auto"?Math.max(2,hi):scale.range==="custom"?scale.high:Number(scale.range);
     log=scale.range==="custom"?scale.log:scale.range==="auto" && hi>10;
-    const outside=values.filter(v=>v<lo || v>hi).length;
+  } else if(lo===hi){lo-=0.5;hi+=0.5;}
+  if(!(max>min))return;
+  if(yView)log=yView.log;
+  const axis=v=>log?Math.log(v):v;
+  const base=[axis(lo),axis(hi)];
+  const floor=metric===1?axis(1):Math.min(base[0],yView?.pair[0]??Infinity);
+  const ceiling=Math.max(base[1],axis(Math.max(...values)),yView?.pair[1]??-Infinity);
+  const smallest=Math.max(1e-6,Math.min(.01,(base[1]-base[0])/1000));
+  const [axisLo,axisHi]=yView?.pair || base;
+  axes={min,max,step,x:[x0,x1],y:[axisLo,axisHi],floor,ceiling,smallest,log};
+  if(metric===1){
+    const outside=rows.filter(([hz,v])=>hz>=x0 && hz<=x1 && Number.isFinite(v) &&
+      (axis(v)<axisLo || axis(v)>axisHi)).length;
     if(outside) {
       el("clipped").textContent=compact ? outside+" off scale" : outside+" displayed sample"+(outside===1?"":"s")+" outside scale";
       el("clipped").hidden=false;
     }
-  } else if(lo===hi){lo-=0.5;hi+=0.5;}
-  const axis=v=>log?Math.log(v):v;
-  const axisLo=axis(lo), axisHi=axis(hi);
+  }
 
   for(let i=0;i<=4;i++){
     const y=bottom+(top-bottom)*i/4;
@@ -166,7 +272,14 @@ function draw() {
   }
   c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
   c.beginPath();c.strokeStyle="#ffd352";c.lineWidth=2;
-  tracePath(rows,metric,el("lineMode").value==="sinc" && state?.samples===rows.length,w,(hz,value,start)=>{
+  // Keep the neighbouring samples required by the Lanczos kernel.
+  let visible=rows;
+  if(xView){
+    const first=rows.findIndex(p=>p[0]>=x0);
+    const end=rows.findIndex(p=>p[0]>x1);
+    visible=rows.slice(Math.max(0,first-4),end<0?rows.length:end+4);
+  }
+  tracePath(visible,metric,el("lineMode").value==="sinc" && state?.samples===rows.length,w,(hz,value,start)=>{
     const x=left+(hz-x0)/(x1-x0||1)*(right-left);
     const y=bottom-(axis(log?Math.max(value,lo*.01):value)-axisLo)/(axisHi-axisLo)*(bottom-top);
     if(start)c.moveTo(x,y);else c.lineTo(x,y);
@@ -177,6 +290,7 @@ function draw() {
   for(const pin of state?.pins || []) {
     const p=pin.sample;
     if(!pin.enabled || !p || !Number.isFinite(p[metric]) || p[0]<x0 || p[0]>x1)continue;
+    if(yView && (axis(p[metric])<axisLo || axis(p[metric])>axisHi))continue;
     const x=left+(p[0]-x0)/(x1-x0||1)*(right-left);
     const y=Math.max(top,Math.min(bottom,bottom-(axis(p[metric])-axisLo)/(axisHi-axisLo)*(bottom-top)));
     c.strokeStyle=c.fillStyle=pin.color;c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.stroke();
@@ -288,7 +402,7 @@ for(const id of ["start","stop","count","step"])el(id).oninput=()=>{gridEdited=t
 el("repeat").onchange=()=>{repeatEdited=true;};
 el("form").onsubmit=e=>{e.preventDefault();if(!el("run").disabled)command("start");};
 el("stopBtn").onclick=()=>command("stop");
-el("metric").onchange=()=>{scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));
+el("metric").onchange=()=>{yView=null;scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));
 
 el("pairForm").onsubmit=async event=>{
   event.preventDefault();
@@ -387,13 +501,6 @@ el("plot").onpointermove=e=>{
   guides.classList.add("active");el("plot").style.cursor="crosshair";
 };
 el("plot").onpointerleave=el("plot").onpointercancel=hidePlotGuides;
-el("plot").onclick=e=>{
-  if(!rows.length)return;
-  const rect=el("plot").getBoundingClientRect();
-  const t=Math.min(1,Math.max(0,(e.clientX-rect.left-55)/(rect.width-64)));
-  el("pinMHz").value=(Math.round(rows[0][0]+t*(rows.at(-1)[0]-rows[0][0]))/1e6).toString();
-  el("markers").querySelector("details").open=true;
-};
 async function editPin(op){
   const data={op};
   if(op==="remove" || op==="move")data.id=Number(el("pinId").value);

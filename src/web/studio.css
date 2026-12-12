@@ -85,3 +85,10 @@ body.chart-view main {padding:0;max-width:none}
   #chartBar button,#chartBar select {font-size:13px;padding:3px 5px}
 
 }
+
+#plot {touch-action:none;user-select:none;-webkit-touch-callout:none}
+@media(orientation:landscape) and (max-height:560px){
+  .chart-view #chartBar {padding:0 4px}
+  #chartBar button,#chartBar select {min-height:30px;padding-block:1px}
+  .chart-view .plot-frame {margin:0}
+}
