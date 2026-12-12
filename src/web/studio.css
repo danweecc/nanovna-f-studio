@@ -18,3 +18,14 @@
 }
 
 #pairBox{grid-column:1/-1}#pairForm{display:flex;align-items:end;gap:10px;flex-wrap:wrap}#pairForm label{display:grid;gap:4px}#pin{max-width:12em}#pairError{color:#ffb6a4}
+
+#swrScale {margin-top:6px}
+#swrScale label {font-size:.88rem}
+#range {margin-left:4px}
+#customRange:not([hidden]) {display:flex;align-items:end;flex-wrap:wrap;gap:6px;margin-top:6px}
+#customRange input[type=number] {display:block;width:5.5em}
+#customRange .check {margin:0}
+#clipped {color:#f2cf78}
+@media (orientation:landscape) and (min-width:540px) and (max-height:540px) {
+  #swrScale:not([hidden]) ~ canvas {height:clamp(100px,calc(100dvh - 223px),270px)}
+}

@@ -24,29 +24,84 @@ function controls() {
   el("run").disabled = !(idle && state.ready);
   el("stopBtn").disabled = !(online && !pending && state && state.running);
 }
+// The displayed range belongs to this browser. Repeated acquisitions reuse it.
+const scale = {range:"3", low:1, high:5, log:false};
+function validRange(low, high) {
+  return Number.isFinite(low) && Number.isFinite(high) && low >= 1 && high > low && high <= 1e16;
+}
+try {
+  const saved=JSON.parse(localStorage.getItem("studio-swr-scale"));
+  if (saved && Array.from(el("range").options).some(o=>o.value===saved.range) &&
+      validRange(saved.low,saved.high)) {
+    Object.assign(scale,{range:saved.range,low:saved.low,high:saved.high,log:saved.log===true});
+  }
+} catch {}
+function scaleControls() {
+  el("swrScale").hidden=el("metric").value!=="1";
+  el("customRange").hidden=scale.range!=="custom";
+}
+function saveScale() {
+  try {localStorage.setItem("studio-swr-scale",JSON.stringify(scale));} catch {}
+  scaleControls();
+  draw();
+}
+el("range").value=scale.range;
+el("low").value=scale.low;
+el("high").value=scale.high;
+el("logScale").checked=scale.log;
+scaleControls();
+el("range").onchange=()=>{scale.range=el("range").value;saveScale();};
+el("customRange").onsubmit=e=>{
+  e.preventDefault();
+  const low=el("low").valueAsNumber, high=el("high").valueAsNumber;
+  if (!validRange(low,high)) {
+    el("high").setCustomValidity("Choose a maximum greater than the minimum.");
+    el("high").reportValidity();
+    return;
+  }
+  Object.assign(scale,{low,high,log:el("logScale").checked});
+  saveScale();
+};
+for (const id of ["low","high"]) el(id).oninput=()=>el("high").setCustomValidity("");
 function draw() {
   const canvas=el("plot"), w=canvas.clientWidth, h=canvas.clientHeight, ratio=devicePixelRatio||1;
   canvas.width=Math.round(w*ratio); canvas.height=Math.round(h*ratio);
   const c=canvas.getContext("2d"); c.scale(ratio,ratio); c.font="12px system-ui";c.fillStyle="#afc0cb";
   const metric=Number(el("metric").value), values=rows.map(p=>p[metric]).filter(Number.isFinite);
+  el("clipped").hidden=true;
   if (!values.length) {c.fillText(rows.length?"No finite values for this trace":"Run a sweep to view its trace",12,h/2);return;}
   const left=55, right=w-9, top=14, bottom=h-28;
   let lo=Math.min(...values), hi=Math.max(...values);
-  if(lo===hi){lo-=0.5;hi+=0.5;}
+  let log=false;
+  if(metric===1) {
+    lo=scale.range==="custom"?scale.low:1;
+    hi=scale.range==="auto"?Math.max(2,hi):scale.range==="custom"?scale.high:Number(scale.range);
+    log=scale.range==="custom"?scale.log:scale.range==="auto" && hi>10;
+    const outside=values.filter(v=>v<lo || v>hi).length;
+    if(outside) {
+      el("clipped").textContent=outside+" displayed sample"+(outside===1?"":"s")+" outside scale";
+      el("clipped").hidden=false;
+    }
+  } else if(lo===hi){lo-=0.5;hi+=0.5;}
+  const axis=v=>log?Math.log(v):v;
+  const axisLo=axis(lo), axisHi=axis(hi);
+
   const x0=rows[0][0],x1=rows[rows.length-1][0];
   for(let i=0;i<=4;i++){
     const y=bottom+(top-bottom)*i/4;
     c.strokeStyle="#34434e";c.beginPath();c.moveTo(left,y);c.lineTo(right,y);c.stroke();
-    c.fillText(Number((lo+(hi-lo)*i/4).toPrecision(4)).toString(),0,y+4);
+    const tick=axisLo+(axisHi-axisLo)*i/4;
+    c.fillText(Number((log?Math.exp(tick):tick).toPrecision(4)).toString(),0,y+4);
   }
   c.fillText((x0/1e6)+" MHz",left,h-5);c.textAlign="right";c.fillText((x1/1e6)+" MHz",right,h-5);
+  c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
   c.beginPath();c.strokeStyle="#ffff00";c.lineWidth=2;let connect=false;
   for(const p of rows){
     if(!Number.isFinite(p[metric])){connect=false;continue;}
-    const x=left+(p[0]-x0)/(x1-x0||1)*(right-left), y=bottom-(p[metric]-lo)/(hi-lo)*(bottom-top);
+    const x=left+(p[0]-x0)/(x1-x0||1)*(right-left), y=bottom-(axis(p[metric])-axisLo)/(axisHi-axisLo)*(bottom-top);
     if(connect)c.lineTo(x,y);else c.moveTo(x,y);connect=true;
   }
-  c.stroke();
+  c.stroke();c.restore();
 }
 async function refresh(){
   try{
@@ -81,7 +136,7 @@ for(const id of ["start","stop","count"])el(id).oninput=()=>{gridEdited=true;};
 el("repeat").onchange=()=>{repeatEdited=true;};
 el("form").onsubmit=e=>{e.preventDefault();if(!el("run").disabled)command("start");};
 el("stopBtn").onclick=()=>command("stop");
-el("metric").onchange=draw;new ResizeObserver(draw).observe(el("plot"));poll();
+el("metric").onchange=()=>{scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));poll();
 
 el("pairForm").onsubmit=async event=>{
   event.preventDefault();
