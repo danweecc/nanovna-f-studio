@@ -1,0 +1,72 @@
+diff --git a/Usr/appvna.c b/Usr/appvna.c
+index ebf6dca..e566ab8 100644
+--- a/Usr/appvna.c
++++ b/Usr/appvna.c
+@@ -788,6 +788,43 @@ static void acquire_point(uint32_t hz, int reflect_blocks, int through_blocks,
+   if (timing) timing->dsp_ms+=HAL_GetTick()-start;
+ }
+ 
++/* Desktop acquisition bypasses the display buffers and calibration. */
++static void cmd_hostscan(BaseSequentialStream *chp, int argc, char *argv[])
++{
++  if (argc == 0) {
++    chprintf(chp, "hostscan 1\r\n");
++    return;
++  }
++  if (argc == 1 && strcmp(argv[0], "point") == 0) {
++    chprintf(chp, "point 1\r\n");
++    return;
++  }
++  unsigned lo = argc == 3 || argc == 1 ? atoi(argv[0]) : 0;
++  unsigned hi = argc == 3 ? atoi(argv[1]) : lo;
++  unsigned n = argc == 3 ? atoi(argv[2]) : 1;
++  if ((argc != 1 && argc != 3) || n < (argc == 1 ? 1u : 2u) || n > 64 || lo < START_MIN || hi > STOP_MAX ||
++      hi < lo || hi-lo < n-1 || instrument_mode >= MODE_CW) {
++    chprintf(chp, "Invalid grid or mode\r\n");
++    return;
++  }
++  chMtxLock(&mutex);
++  unsigned saved_hz = frequency;
++  for (unsigned i = 0; i < n; i++) {
++    unsigned hz = argc == 1 ? lo : lo + (uint64_t)(hi-lo)*i/(n-1);
++    float samples[4];
++    uint32_t bits[4];
++    acquire_point(hz, REFLECTION_BLOCKS, TRANSMISSION_BLOCKS, samples, samples+2, NULL);
++    memcpy(bits, samples, sizeof bits);
++    chprintf(chp, "%u %08x %08x %08x %08x\r\n", hz,
++             (unsigned)bits[0], (unsigned)bits[1], (unsigned)bits[2], (unsigned)bits[3]);
++  }
++  set_frequency(saved_hz);
++  chMtxUnlock(&mutex);
++}
++static const CLI_Command_Definition_t x_cmd_hostscan = {
++  "hostscan", "hostscan [Hz | start stop count]\r\n", (shellcmd_t)cmd_hostscan, -1
++};
++
+ static void cmd_settletest(BaseSequentialStream *chp, int argc, char *argv[])
+ {
+   enum { SAMPLES = 17 };
+@@ -2668,6 +2705,7 @@ void cmd_register( void )
+   FreeRTOS_CLIRegisterCommand(&x_cmd_development_version);
+   FreeRTOS_CLIRegisterCommand(&x_cmd_development_info);
+   FreeRTOS_CLIRegisterCommand(&x_cmd_rfdiag);
++  FreeRTOS_CLIRegisterCommand(&x_cmd_hostscan);
+   FreeRTOS_CLIRegisterCommand(&x_cmd_settletest);
+ #endif
+   FreeRTOS_CLIRegisterCommand( &x_cmd_brightness );
+diff --git a/tools/build.py b/tools/build.py
+index 2257930..4a7b6c8 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -75,7 +75,10 @@ def main():
+         language = ["-std=gnu11", "--specs=nano.specs"] if source.suffix == ".c" else []
+         # Keep HAL interrupt callbacks and the RTOS assembly port independently linked.
+         # Optimize middleware within the fixed bootloader application slot.
+-        vendor_flags = ["-flto"] if sdk / "Middlewares" in source.parents and source.name not in ("port.c","diskio.c") else []
++        middleware = sdk / "Middlewares" in source.parents and source.name not in ("port.c", "diskio.c")
++        glue = source.name in ("fs_funs.c", "fatfs.c", "user_diskio.c", "usbd_conf.c",
++                               "usbd_desc.c", "usbd_cdc_if.c", "usb_device.c", "appcmd.c", "serial.c")
++        vendor_flags = ["-flto"] if middleware or glue else []
+         run([gcc, *flags, *language, *vendor_flags, "-Os", "-ffunction-sections", "-fdata-sections",
+              "-c", str(source), "-o", str(obj)])
+         return str(obj)

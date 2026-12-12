@@ -1,0 +1,13 @@
+[package]
+name = "nanovna-desktop"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+eframe = { version = "=0.37.0", default-features = false, features = ["glow", "default_fonts", "persistence", "x11", "wayland"] }
+serialport = { version = "4.8", default-features = false }
+rfd = "0.18"
+anyhow = "1"
+num-complex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }

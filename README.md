@@ -1,0 +1,118 @@
+# NanoVNA-F Studio
+
+Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna-f-studio/releases).
+
+- **Windows x64** · Run the setup executable. It installs for the current user and adds a Start menu shortcut.
+- **macOS** · Open the disk image for your Mac (arm64 for Apple Silicon or x86_64 for Intel), then drag NanoVNA-F Studio to Applications. The app is ad-hoc signed. Gatekeeper may require approval under Privacy & Security.
+- **Linux x86-64** · On Ubuntu or Debian, open the downloaded package in your software installer or run `sudo apt install ./nanovna-f-studio_*.deb` from the download directory. Your user needs access to the instrument's serial port.
+
+Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **Instrument**, select the USB serial port and enter a sweep range. The `--demo` launch option immediately runs the simulated sweep.
+
+## Faster antenna sweeps
+
+In **Instrument** mode, leave **Also measure S21** off for antenna work. The USB status menu shows **S11-only hostscan** when the device replies `s11 1` to `hostscan s11`. Studio sends `hostscan s11 START STOP COUNT` for up to 64 points at a time. It shortens a batch if needed to preserve the exact desktop frequencies. A 501-point sweep from 50 kHz to 1 GHz takes eight commands. Each row carries the frequency and two hexadecimal float32 words. The front-panel grid and calibration stay in place. Stop takes effect at the next batch boundary.
+
+Select **Also measure S21** for transmission or Thru calibration. VNA mode always requests both channels. Older point-read firmware continues using two-channel reads even with the box unchecked. For antenna sweeps Studio uses the original two-channel batches when the hostscan help lists start, stop and count. Otherwise it sends individual point commands. The optional decimal compatibility setting is independent of this feature.
+
+To compare hardware timings, first select 50 kHz to 1 GHz and 501 points on the instrument. Close other serial clients, set `NANOVNA_TEST_PORT` and run `cargo test --locked bench_usb_501 -- --ignored --nocapture`. The test checks the existing grid and reports USB-inclusive acquisition times separately from port setup and diagnostics. Set NANOVNA_ANTENNA_ONLY=1 to skip the slower point-by-point comparison.
+
+## Instrument screenshots
+
+Choose **Instrument**, select the USB port and click **Capture LCD** in the top bar. Finish any active Studio sweep first and close numeric editors on the instrument. The preview shows the actual LCD. Click **Save PNG…** and choose a new filename. The original 800 × 480 or 480 × 800 resolution is preserved even when the preview is scaled down. **Export PNG** still saves the Studio chart.
+
+The USB status menu reports whether the firmware advertises `capture`. Studio checks the frame length, checksum and shell prompt before showing the image. Capture leaves the instrument's sweep setting unchanged and does not write to its storage.
+
+On writable firmware with screenshot support, hold the centre button for half a second in a normal instrument view. One beep indicates success. To retrieve saved pictures, mount the bootloader drive and choose **Files > Open instrument screenshot…**. Select a PNG such as **SCREEN/SC0001.PNG**, then use **Save PNG…** to save a local copy. This also works without a serial connection.
+
+## Instrument traces
+
+Select Instrument and the USB port, then choose **Files > Instrument traces**. Refresh reads the device's free space and saved trace list. **Save instrument sweep** stores the most recent complete front-panel sweep on the NanoVNA-F. Studio's local sweep export remains separate. SWR and Smith traces use S11 Touchstone (.S1P). VNA traces use complex S21 CSV.
+
+**Download** checks the file length and FNV-1a checksum before creating a new local file. Choose an unused destination. **Delete** requires confirmation and removes only the selected instrument file. Keep the instrument connected until the operation finishes. Commands can wait for an ongoing sweep. Verified on base14.22.
+
+## USB connection
+
+Click the coloured port indicator next to **NanoVNA-F Studio** for firmware, acquisition mode, time since the last check and individual capabilities. **Connected** means the selected instrument responded to the protocol checks. **Limited** means the instrument replied without a supported sweep protocol. **Disconnected** means the port is absent. **Unavailable** includes busy ports and unrecognised responses. **Unreported** means Studio could not confirm that capability from the command list or protocol probes.
+
+Studio remembers your port, checks idle connected instruments every five seconds and retries missing ports every two seconds. A NanoVNA product name allows automatic selection. For a generic serial device, select the port and use **Check USB** to start monitoring. The monitor releases the port between checks. During acquisition and settings import it checks operating-system port availability only. Demo mode suspends monitoring.
+
+## Antenna and VNA workspaces
+
+Choose **Antenna** for a single chart and impedance readout. Click the minimum SWR or the interpolated reactance zero nearest that minimum to move the cursor. The 2:1 bandwidth covers the continuous matched interval around the minimum when both crossings are in the sweep.
+
+Choose **VNA** before running a sweep to request both channels. Choose a quantity independently above each graph. Each scale menu supports automatic or manual bounds. Click either plot to move both cursors or double-click to pin a shared marker. The workspace, plot choices and scales are remembered. **Demo → Run sweep** in VNA simulates a band-pass filter.
+
+The peak button moves both cursors to maximum sampled S21. The −3 dB edges use the nearest crossings on either side of that peak with linear interpolation in dB. Missing edges appear as dashes. Group delay uses adjacent S21 phase changes in nanoseconds, with one-sided estimates at the ends. Use close enough frequency spacing to keep the phase change below 180° per step. Phase and delay near transmission nulls can be noisy.
+
+**Capture reference** freezes one displayed sweep in memory before normalization. Repeat the sweep on the same frequency grid for amber overlays and cursor differences. To reuse a saved reference, open its Studio CSV, capture it and then load or measure the next sweep. Keep the same measurement plane and calibration. **Normalize S21** divides the complex transmission by that reference. It hides the transmission overlay and leaves reflection available for direct comparison. Missing or zero reference transmission produces a gap. Changing the grid disables normalization. CSV export in VNA uses the displayed complex values including any active normalization. PNG saves the visible workspace.
+
+**Desktop calibration** provides open, short and load correction for reflection and thru tracking for transmission. Capture each standard after its sweep on the same grid, then enable **Apply calibration**. The VNA workspace uses the forward measurements S11 and S21.
+
+## Instrument settings and markers
+
+Select the instrument’s serial port and choose **Read instrument settings**. The read runs in the background. Under **Import options**, choose the frequency range and point count, the supported trace and SWR scale, or the instrument’s enabled markers. Unavailable optional settings keep their desktop values. **Use front-panel range and points** imports the sweep grid and enables the front-panel overlay for comparison. The instrument information line reports the firmware version and sweep state at the time of import.
+
+Use **SWR scale** above the graph for automatic scaling, or choose **Linear** or **Log** and enter the lower and upper bounds. Presets cover 1–2, 1–3, 1–5, 1–10 and 1–20. The scale applies to the measurement, comparison and exported PNG. Marker readouts and CSV values retain their full range.
+
+Double-click the graph to pin a numbered marker. Hover over the marker or its label for frequency, SWR, impedance, S11 magnitude and available S21 magnitude and phase. **Markers** lets you pin the cursor or the lowest finite SWR, edit a marker frequency, jump to it, or remove it. Markers stay at their assigned frequencies across sweeps and display at the nearest measured sample inside the current range. Window preferences, sweep inputs, selected view, SWR scale and pins are saved locally when the app closes.
+
+Use **Files → Open sweep CSV** to reopen a Studio export for offline inspection. **Files → Export S11 Touchstone** writes the displayed reflection data in 50 Ω real/imaginary format. The CSV export includes both measured channels when available.
+
+## Band highlights
+
+Open **Bands** above the chart. Toggle blue **Ham** and violet **MARS** independently. Both start off. Ham uses the nine HF windows from Wire comparison. MARS starts with a broad 2–30 MHz coverage window. For specific assignments, choose **Edit MARS**, replace the window with your ranges, and click **Apply**. Each line contains a label, start MHz and stop MHz, for example `40 m, 7, 7.2`. **Load preset** puts the defaults in the editor for review before applying. Edits affect the highlights only. The comparison report keeps its original windows.
+
+Highlights appear on frequency plots and their PNG exports. Hover a sample to see all matching ranges, including on the Smith chart. Applied ranges and toggle states are saved locally.
+
+## Frequency steps
+
+Select **Frequency step** below Start and Stop to enter a spacing in Hz, kHz or MHz. The preview shows the point count and actual last frequency. Only complete steps are included. For instance, 1–30 MHz at 10 kHz gives 2,901 points. The minimum increment is 1 Hz. Switching units preserves the spacing. **Sweep points** includes both endpoints and reports the actual integer-Hz increments. Importing a device grid or opening a CSV selects point-count mode.
+
+## EFHW antenna analyzer
+
+Open **EFHW** and enter the wire length in metres. **Set 1–30 MHz · 10 kHz** configures an HF sweep. Choose **Run sweep** or open a Studio CSV. For the simulated wire, choose Demo and enter 20 m. Click a best SWR or dip frequency to inspect its sample on the SWR, Smith or S11 chart. The report covers the same bands as Wire comparison and marks partial coverage with an asterisk.
+
+**Tuning guide** defaults to the lowest band with a resolved dip. Select the band you want to tune and edit **Target**. Click the dip and target readouts to compare measured samples. **Adjust wire** reports a temporary extension or foldback at the far end and estimates where each measured dip will move. A foldback can have a different electrical effect from removing the same length. Use **Compare wire changes** to save the baseline first, then repeat the same sweep after a single change. Amber estimates are outside the study band.
+
+**Series coil** estimates a small downward shift on a straight, unloaded EFHW. Measure the suggested location along the radiator from the transformer. The guide searches the feed-end half at 0.5% intervals and favours high current on the selected harmonic while minimizing changes on the others. Choose a band under **Minimize shift** to weight it more heavily. The calculation uses a sinusoidal open-wire current model with an adjustable effective wire impedance of 600 Ω by default. For harmonic n, fractional position x and dip frequency f in MHz, the estimated fractional decrease is 2 f L sin²(nπx) / (n Z₀) with L in µH. This first-order model omits transformer, ground, coupling, coil loss and self-capacitance. Treat results as trial values and remeasure. The guide omits coil estimates for shifts above 3%, upward adjustments and dips outside its harmonic model.
+
+The guide checks for a dip at or below 3:1, with a rise of at least 0.02 SWR on each side within 3% of its frequency. A coarse sweep or weak dip can leave a band without instructions. Try a narrower sweep with a smaller step.
+
+**Band report** shows all covered bands. Each row gives the best sampled in-band SWR, total measured coverage at SWR ≤ 2, and a local SWR minimum. If the band contains no dip, the search extends 5% beyond its edges. A missing dip leaves the estimate blank. Edit the target frequency to see a first-order wire-length estimate using current length × measured dip frequency ÷ target frequency. Treat each band independently. A dip can shift with feedline, transformer and geometry. Use **Compare wire changes** to measure the result against the baseline.
+
+## Measurement
+
+Choose a range between 50 kHz and 1 GHz and a point count of at least two. In point-count mode, frequencies are integer hertz with both endpoints included. Desktop memory, sweep time and the number of distinct frequencies in the range determine the practical limit. With point-read firmware, the computer calculates every frequency and requests one fresh S11/S21 pair at a time. It checks the returned frequency and appends the values to its in-memory table. The chart and exports use the last completed sweep. Older firmware uses segmented acquisition. The sweep controls stay at the bottom of the sidebar. Enable **Repeat sweep** and click **Run sweep** to keep refreshing. Uncheck **Repeat sweep** to finish the current pass. Click **Stop sweep** or press **Esc** to cancel after the current command and turn repeat off. The last completed sweep stays visible. The primary trace uses the dark-theme live trace gold from Usr/antenna.c (RGB565 0xFE8A, desktop #FFD352).
+
+Choose SWR, Smith, S11 magnitude, S21 magnitude or S21 phase. Click or drag on the trace to inspect a sample. The Smith chart and marker impedance use a 50 Ω reference. Export CSV saves every displayed complex S11 and S21 sample. Export PNG saves the displayed measurement panel at window resolution, including axes, marker and source. Enlarge the window for a larger image.
+
+**Use instrument S11 calibration** copies the active directivity, source match and reflection tracking coefficients before acquisition. The desktop caches them for the port and interpolates them across sweeps contained within the calibration span. Each sweep checks for active calibration and refreshes the cached coefficients when available. Clear the cache when swapping instruments on the same port. The marker and CSV retain the measured values. The SWR axis automatically switches to a logarithmic scale for a wide range. Red flags indicate undefined passive SWR and gold flags indicate infinite SWR. **Use front-panel range and points** copies the device grid to the desktop controls and enables **Overlay front-panel S11**. The amber overlay captures the device values before the USB scan and displays samples within the requested span. Desktop calibration takes precedence when enabled.
+
+For desktop calibration, sweep an open, short and load at the measurement plane, capturing each completed sweep under **Desktop calibration**. Capture a thru for transmission normalization. Select **Apply calibration** to use the available corrections in the plot, readout and CSV. These are ideal-standard one-port and thru corrections. Standards stay in memory for the current instrument and frequency grid.
+
+## Wire comparison
+
+Select **Wire comparison**, enter the radiator length in metres, run a sweep and choose **Capture baseline**. After adjusting the wire, enter its new length, run the same sweep and choose **Capture modified**. Use the same source, frequency grid, calibration and physical measurement plane for both. Each capture stays fixed in memory until replaced or the app closes. The marker reads both traces at the same frequency. **Export PNG** saves the visible comparison panel.
+
+The report gives each band’s lowest sampled SWR and its frequency. Shift and bandwidth change are modified minus baseline. Usable bandwidth is the sum of all measured in-band spans at SWR ≤ 2:1, with crossings interpolated in reflection magnitude. Partial rows cover only the swept portion. A dash indicates unavailable data, including bandwidth with fewer than two in-band samples. Sweep a narrower range or use more points to resolve a narrow dip. Preset windows in MHz are 1.8–2.0, 3.5–3.8, 7.0–7.2, 10.1–10.15, 14.0–14.35, 18.068–18.168, 21.0–21.45, 24.89–24.99 and 28.0–29.7.
+
+To try it in **Demo**, use **Wire comparison** and sweep 6.9–7.3 MHz with 401 points. Capture 20.0 m as the baseline and 19.9 m as modified. The simulated 40 m best match moves up by about 36 kHz.
+
+## Device firmware
+
+The optional historical patch in `hostscan.patch` adds the lossless USB command to base14.13 firmware sources. Studio detects supported commands at connection time.
+
+With the extension, a bare `hostscan` returns `hostscan 1`. The desktop then probes `hostscan point`. A reply of `point 1` enables individual reads via `hostscan HZ`. The receiver tunes, settles, measures both channels and replies with one frequency and four float32 words. Each point takes one USB command round trip. The desktop suspends a running front-panel sweep during USB acquisition and requests resume on completion, cancellation or error. A panel already paused stays paused. A disconnected USB cable can prevent restoration. The previous extension uses segmented acquisition. For backward compatibility, `hostscan START STOP COUNT` accepts 2–64 points and returns each frequency followed by four eight-digit hexadecimal words holding the receiver's IEEE-754 float32 S11 and S21 real and imaginary components. This path bypasses the compressed trace buffers and the device's display calibration. It preserves the configured device sweep grid.
+
+Original base14.7 through base14.11 support **Segmented USB compatibility** with the installed firmware. Firmware selection uses the hostscan protocol probe and the advertised USB acquisition commands. The version number is informational. A firmware bump with the same protocol does not require an app update. Changed command semantics or response formats still require validation. Select a running measurement mode on the instrument first. On base14.13, Studio pauses local sweeps during segmented acquisition and restores their previous state afterward. Firmware without the paused-read capability requires a running local sweep. Antenna scans default to S11 only using `settletest 4 0` with up to 501 points per segment (101 in a limited mode). Enable **Also measure S21** for two-channel reads of up to 17 samples per segment. S11-only CSV files have empty S21 fields. The receiver values bypass the compressed display buffers, but USB text rounds them to six decimal places. Changing the grid clears active instrument calibration. Save important calibration to a device slot before enabling this option. The application attempts to restore the starting grid after completion, cancellation or failure. Stock v1.0.5 is unsupported.
+
+## Build
+
+From this directory on Windows or macOS, with a current Rust toolchain and the platform C linker installed, run the following commands. macOS builds require the Xcode Command Line Tools. The Windows release has been exercised locally.
+
+```sh
+cargo test --locked
+cargo run --release --locked
+```
+
+To reproduce the optional instrument image, apply `hostscan.patch` to the indicated firmware commit with `git apply` and use that repository's `tools/build.py` with STM32CubeF1 v1.8.0 and Arm GNU Toolchain 14.2.Rel1. The patch enables link-time optimization for USB, serial and filesystem glue to fit the flash slot. To verify the command in the linked ELF, add the firmware's `tools` directory to `PYTHONPATH`, install Unicorn and pyelftools, and run `python tests/test_firmware.py PATH_TO_ELF`.

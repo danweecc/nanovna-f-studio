@@ -1,0 +1,44 @@
+name: Build installers
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+env:
+  CARGO_PROFILE_RELEASE_STRIP: symbols
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, macos-15, macos-15-intel, ubuntu-22.04]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev xvfb xdotool dpkg-dev
+      - run: rustup update stable --no-self-update
+      - run: rustup override set stable
+      - run: cargo test --locked --release
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./packaging/windows/build.ps1 -Compiler "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+      - if: runner.os == 'macOS'
+        run: bash packaging/macos/build.sh
+      - if: runner.os == 'Linux'
+        run: |
+          bash packaging/linux/build.sh
+          sudo apt-get install -y ./dist/*.deb
+          xvfb-run -a bash -ec 'nanovna-f-studio --demo & pid=$!; timeout 30 xdotool search --sync --onlyvisible --name "NanoVNA-F Studio"; kill "$pid"'
+          sudo apt-get remove -y nanovna-f-studio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.runner }}
+          path: dist/*
+          if-no-files-found: error
