@@ -14,7 +14,7 @@ Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **In
 
 ## Remote web control
 
-Open **Remote web control** in the desktop sidebar, then click **Share on local network**. Scan the QR code on a phone connected to the same network, or use **Copy pairing link**. If your firewall asks, allow Studio on your private network. Sharing starts off each time Studio opens.
+Open **Remote web control** in the desktop sidebar, then click **Share on local network**. Scan the QR code on a phone connected to the same network, or use **Copy pairing link**. If you type the plain address, enter the eight-digit pairing code from Studio. The top-right indicator reports the browser connection to Studio. The USB status appears beside Sweep controls after pairing. If your firewall asks, allow Studio on your private network. Sharing starts off each time Studio opens.
 
 The web page shows the latest completed trace and sweep progress. Choose SWR, S11 or S21, change the frequency range and point count, run a single or repeating sweep, or stop the active sweep. The desktop selects the instrument or Demo source, channels and calibration. Running with unchanged frequency controls uses the desktop grid, including fixed-step mode. Editing the web grid switches to point-count mode. The phone plots up to 2,048 evenly spaced samples. Studio retains the full sweep.
 

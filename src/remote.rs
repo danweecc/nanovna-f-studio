@@ -42,6 +42,7 @@ struct Message {
 
 struct Session {
     link: String,
+    pin: String,
     code: qrcode::QrCode,
     inbox: mpsc::Receiver<Message>,
     enabled: Arc<AtomicBool>,
@@ -170,6 +171,12 @@ impl Session {
         let token: String = bytes.iter().map(|v| format!("{v:02x}")).collect();
         let link = format!("http://{addr}:{port}/#{token}");
         let code = qrcode::QrCode::new(&link).map_err(|e| anyhow!("Pairing code error: {e:?}"))?;
+        let pin = format!(
+            "{:08}",
+            getrandom::u32().map_err(|e| anyhow!("Cannot generate pairing code: {e}"))?
+                % 100_000_000
+        );
+        let expected_pin = pin.clone();
         let server = Arc::new(Server::from_listener(listener, None).map_err(|e| anyhow!("{e}"))?);
         let enabled = Arc::new(AtomicBool::new(true));
         let (tx, inbox) = mpsc::sync_channel(4);
@@ -179,17 +186,41 @@ impl Session {
             .name("studio-web".into())
             .spawn(move || {
                 let auth = format!("Bearer {token}");
+                let mut failures = std::collections::VecDeque::<Instant>::new();
                 while active.load(Ordering::Acquire) {
                     let Ok(req) = service.recv() else {
                         break;
                     };
                     if active.load(Ordering::Acquire) {
-                        handle(req, &auth, &tx, &ctx);
+                        if req.method() == &Method::Post && req.url() == "/api/pair" {
+                            let now = Instant::now();
+                            failures.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
+                            let (status, body) = if failures.len() >= 5 {
+                                (
+                                    429,
+                                    json!({"error":"Too many attempts. Try again in one minute."}),
+                                )
+                            } else if req.headers().iter().any(|h| {
+                                h.field.equiv("X-Pair-Code") && h.value.as_str() == expected_pin
+                            }) {
+                                (200, json!({"key":token}))
+                            } else {
+                                failures.push_back(now);
+                                (
+                                    401,
+                                    json!({"error":"Check the eight digits shown in Studio."}),
+                                )
+                            };
+                            respond(req, status, "application/json", body.to_string());
+                        } else {
+                            handle(req, &auth, &tx, &ctx);
+                        }
                     }
                 }
             })?;
         Ok(Self {
             link,
+            pin,
             code,
             inbox,
             server,
@@ -228,6 +259,7 @@ impl Remote {
                         }
                     }
                 }
+                ui.strong(format!("Pairing code  {}", s.pin));
                 ui.label(s.link.split('#').next().unwrap_or_default());
                 if ui.button("Copy pairing link").clicked() {
                     ui.ctx().copy_text(s.link.clone());
@@ -279,7 +311,7 @@ impl Studio {
                             "ready":self.demo || !self.port.trim().is_empty(),"repeat":self.repeat,
                             "done":self.job.as_ref().map(|j|j.done.load(Ordering::Relaxed)),
                             "total":self.job.as_ref().map(|j|j.total),"source":if self.demo{"Demo"}else{"Instrument"},
-                            "traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
+                            "usb":self.usb.status_label(self.usb_activity()), "port":self.port, "traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
                             "start":self.start,"stop":self.stop,"count":grid.map(|g|g.count.to_string()).unwrap_or_else(||self.count.clone())
                         }),
                     )
@@ -362,10 +394,11 @@ mod tests {
         let session = Session::open(ctx.clone()).unwrap();
         let port = session.server.server_addr().to_ip().unwrap().port();
         let token = session.link.split_once('#').unwrap().1.to_owned();
+        let pin = session.pin.clone();
         app.remote.session = Some(session);
         let call = |app: &mut Studio, method: &str, path: &str, key: &str, options: &str| {
             let request = format!(
-                "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAuthorization: Bearer {key}\r\nX-Sweep-Settings: {options}\r\nContent-Length: 0\r\n\r\n"
+                "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAuthorization: Bearer {key}\r\nX-Sweep-Settings: {options}\r\nX-Pair-Code: {options}\r\nContent-Length: 0\r\n\r\n"
             );
             let client = thread::spawn(move || {
                 let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
@@ -381,6 +414,9 @@ mod tests {
             }
             client.join().unwrap()
         };
+        assert!(call(&mut app, "POST", "/api/pair", "", "bad").starts_with("HTTP/1.1 401"));
+        let paired = call(&mut app, "POST", "/api/pair", "", &pin);
+        assert!(paired.starts_with("HTTP/1.1 200") && paired.contains(&token));
         assert!(call(&mut app, "POST", "/api/start", "wrong", "{}").starts_with("HTTP/1.1 401"));
         let options = r#"{"grid":{"start":"7","stop":"7.3","count":"101"},"repeat":true}"#;
         assert!(call(&mut app, "POST", "/api/start", &token, options).starts_with("HTTP/1.1 200"));

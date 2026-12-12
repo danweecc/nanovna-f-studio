@@ -213,6 +213,29 @@ impl Studio {
             marker: 0,
         }
     }
+    fn usb_activity(&self) -> Option<&'static str> {
+        if self.screens.busy() {
+            Some("Capturing LCD")
+        } else if self.files.busy() {
+            Some("Instrument files")
+        } else if self.job.is_some() {
+            Some(
+                if self
+                    .job
+                    .as_ref()
+                    .is_some_and(|job| job.cancel.load(Ordering::Relaxed))
+                {
+                    "Stopping…"
+                } else {
+                    "Sweeping"
+                },
+            )
+        } else if self.import_job.is_some() {
+            Some("Reading settings")
+        } else {
+            None
+        }
+    }
     fn hf_sweep(&mut self) {
         self.start = "1".into();
         self.stop = "30".into();
@@ -892,6 +915,9 @@ impl eframe::App for Studio {
             self.status = message;
             self.png_result = None;
         }
+        let busy = self.usb_activity().is_some();
+        self.usb
+            .tick(ctx, &mut self.port, &mut self.ports, self.demo, busy);
         self.web_requests(ctx);
     }
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -915,34 +941,7 @@ impl eframe::App for Studio {
             can_capture,
             self.usb.access.clone(),
         );
-        let activity = if self.screens.busy() {
-            Some("Capturing LCD")
-        } else if self.files.busy() {
-            Some("Instrument files")
-        } else if self.job.is_some() {
-            Some(
-                if self
-                    .job
-                    .as_ref()
-                    .is_some_and(|job| job.cancel.load(Ordering::Relaxed))
-                {
-                    "Stopping…"
-                } else {
-                    "Sweeping"
-                },
-            )
-        } else if self.import_job.is_some() {
-            Some("Reading settings")
-        } else {
-            None
-        };
-        self.usb.tick(
-            ui.ctx(),
-            &mut self.port,
-            &mut self.ports,
-            self.demo,
-            activity.is_some(),
-        );
+        let activity = self.usb_activity();
         let mut png_path = None;
         ui.spacing_mut().item_spacing = vec2(10., 8.);
         egui::Panel::top("header").show(ui, |ui| {

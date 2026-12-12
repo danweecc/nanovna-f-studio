@@ -14,7 +14,7 @@ async function api(path, method = "GET", settings) {
   try {
     const response = await fetch("/api/" + path, {method, headers, signal:controller.signal, cache:"no-store"});
     const body = await response.json();
-    if (!response.ok) throw Error(body.error || "Request failed");
+    if (!response.ok) throw Object.assign(Error(body.error || "Request failed"),{status:response.status});
     return body;
   } finally { clearTimeout(timer); }
 }
@@ -50,7 +50,8 @@ function draw() {
 }
 async function refresh(){
   try{
-    const s=await api("state");state=s;online=true;el("link").textContent="Connected";el("source").textContent=s.source;
+    const s=await api("state");state=s;online=true;el("link").textContent="Studio online";el("pairBox").hidden=true;
+    el("source").textContent=s.source==="Demo"?"Demo source":"USB · "+s.usb+(s.port?" · "+s.port:"");
     if(!gridEdited)for(const id of ["start","stop","count"])el(id).value=s[id];
     if(!repeatEdited)el("repeat").checked=s.repeat;
     el("status").textContent=s.status+(s.running?" · "+s.done+" / "+s.total:"");
@@ -60,7 +61,9 @@ async function refresh(){
       const data=await api("trace");rows=data.rows;revision=data.revision;draw();
     }
     el("trace").textContent=s.samples ? s.traceSource+" · "+s.samples+" points"+(s.samples>rows.length?" · "+rows.length+" displayed":"") : "No completed sweep";
-  }catch(e){online=false;el("link").textContent="Disconnected";el("status").textContent=key ? e.message+" · Check that Studio is sharing." : "Scan the pairing code in Studio.";el("progress").hidden=true;}
+  }catch(e){online=false;const pairing=e.status===401;
+    el("pairBox").hidden=!pairing;el("link").textContent=pairing?"Pairing required":"Studio unavailable";
+    el("source").textContent="";el("status").textContent=pairing?"Pair this browser to view the instrument.":e.message+" · Check that Studio is sharing.";el("progress").hidden=true;}
   controls();
 }
 async function poll(){await refresh();setTimeout(poll,document.hidden?3000:900);}
@@ -79,3 +82,14 @@ el("repeat").onchange=()=>{repeatEdited=true;};
 el("form").onsubmit=e=>{e.preventDefault();if(!el("run").disabled)command("start");};
 el("stopBtn").onclick=()=>command("stop");
 el("metric").onchange=draw;new ResizeObserver(draw).observe(el("plot"));poll();
+
+el("pairForm").onsubmit=async event=>{
+  event.preventDefault();
+  try{
+    const response=await fetch("/api/pair",{method:"POST",headers:{"X-Pair-Code":el("pin").value.trim()},cache:"no-store"});
+    const body=await response.json();
+    if(!response.ok)throw Error(body.error||"Pairing failed");
+    key=body.key;try{sessionStorage.setItem("studio-key",key);}catch{}
+    el("pin").value="";el("pairError").textContent="";await refresh();
+  }catch(e){el("pairError").textContent=e.message;}
+};

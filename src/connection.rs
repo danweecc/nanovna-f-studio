@@ -293,6 +293,10 @@ impl Monitor {
         }
     }
 
+    pub fn status_label<'a>(&self, activity: Option<&'a str>) -> &'a str {
+        self.indicator(activity).1
+    }
+
     fn details(&mut self, ui: &mut Ui, label: &str) {
         ui.set_width(320.);
         ui.strong("USB connection");

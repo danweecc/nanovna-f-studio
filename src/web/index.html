@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NanoVNA-F Studio · Remote</title><link rel="stylesheet" href="/studio.css"><script defer src="/studio.js"></script></head>
 <body><main>
 <header><div><small>NanoVNA-F Studio</small><h1>Remote sweep</h1></div><span id="link">Connecting…</span></header>
+<section id="pairBox" hidden><h2>Pair this browser</h2><form id="pairForm"><label>Enter the eight-digit code shown under Remote web control in Studio.<input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}" required></label><button>Pair with Studio</button></form><p id="pairError" role="alert"></p></section>
 <section><div class="row"><h2>Measurement</h2><select id="metric" aria-label="Trace"><option value="1">SWR</option><option value="2">S11 · dB</option><option value="3">S21 · dB</option></select></div>
 <canvas id="plot" aria-label="Last completed sweep, frequency in MHz"></canvas><p id="trace">Waiting for Studio</p></section>
 <section><div class="row"><h2>Sweep controls</h2><span id="source"></span></div>
