@@ -102,6 +102,9 @@ impl DisplaySettings {
         index: usize,
         preferred: Option<u32>,
     ) -> Option<u32> {
+        if self.hide_markers {
+            return None;
+        }
         self.pins
             .iter()
             .filter(|p| !p.disabled && p.hz != 0 && nearest(data, p.hz) == Some(index))
@@ -384,6 +387,9 @@ impl Studio {
         self.display.set_marker_type(id, kind, hz, &self.data)
     }
     pub fn marker_dock(&mut self, ui: &mut egui::Ui) -> Option<egui::Rect> {
+        if self.display.hide_markers {
+            return None;
+        }
         let mut pins: Vec<_> = self.display.pins.iter().filter(|p| !p.disabled).collect();
         if pins.is_empty() {
             return None;

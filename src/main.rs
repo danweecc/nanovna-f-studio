@@ -1104,9 +1104,15 @@ impl eframe::App for Studio {
                             self.front.open = true;
                         }
                         ui.heading("Acquisition");
-                        if ui.button("Manage markers…").clicked() {
-                            self.marker_manager.open = true;
-                        }
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("Manage markers…").clicked() {
+                                self.marker_manager.open = true;
+                            }
+                            let mut visible = !self.display.hide_markers;
+                            if ui.checkbox(&mut visible, "Show markers").changed() {
+                                self.display.hide_markers = !visible;
+                            }
+                        });
                         ui.add_enabled_ui(controls_enabled && self.job.is_none(), |ui| {
                             self.controls(ui)
                         });

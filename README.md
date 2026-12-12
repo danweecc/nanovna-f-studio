@@ -2,6 +2,10 @@
 
 NanoVNA-F Studio is a desktop companion for our [alternative NanoVNA-F firmware](https://github.com/danweecc/nanovna-f). Connect over USB to sweep an antenna, compare traces, inspect resonances or capture the instrument screen. Studio checks which commands your firmware supports when it connects.
 
+The **[built-in web server](#remote-web-control)** lets you take a phone to the antenna while the NanoVNA-F stays connected to your computer. Run sweeps, adjust the range and SWR scale, manage markers or operate the instrument’s menus from your browser. The server runs only while Studio is open and sharing is enabled.
+
+![Studio showing a simulated 501-point SWR sweep with the 40 m band highlighted and three coloured markers](docs/screenshots/studio-swr.png)
+
 **Firmware compatibility.** The original NanoVNA firmware is likely incompatible with Studio’s USB acquisition commands. You can explore the analyzer in **Demo** mode without connecting an instrument.
 
 Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna-f-studio/releases).
@@ -13,6 +17,12 @@ Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna
 Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **Instrument**, select the USB serial port and enter a sweep range. The `--demo` launch option immediately runs the simulated sweep.
 
 ## Remote web control
+
+![Studio’s mobile web server showing the same demo sweep and controls in a landscape phone browser](docs/screenshots/remote-sweep.png)
+
+Connect your phone and computer to the same trusted local network. **Studio online** confirms that the browser has connected to the desktop app. Check **Sweep controls** for the instrument’s USB status.
+
+Use **Show markers** beside **Manage markers** on the desktop or inside **Manage markers** on the phone to hide or restore the overlay and readings on both screens. Each marker keeps its frequency, tracking mode and individual on/off setting.
 
 Open **Remote web control** in the desktop sidebar, then click **Share on local network**. Scan the QR code on a phone connected to the same network, or use **Copy pairing link**. If you type the plain address, enter the eight-digit pairing code from Studio. The top-right indicator reports the browser connection to Studio. The USB status appears beside Sweep controls after pairing. If your firewall asks, allow Studio on your private network. Sharing starts off each time Studio opens.
 

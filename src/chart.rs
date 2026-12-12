@@ -871,7 +871,11 @@ impl Chart {
             }
         };
         let mut pin_hit = None;
-        for pin in settings.pins.iter().filter(|p| !p.disabled && p.hz != 0) {
+        for pin in settings
+            .pins
+            .iter()
+            .filter(|p| !settings.hide_markers && !p.disabled && p.hz != 0)
+        {
             let Some(i) = nearest(data, pin.hz) else {
                 continue;
             };

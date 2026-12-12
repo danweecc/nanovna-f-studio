@@ -32,6 +32,9 @@ struct GridInput {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum MarkerEdit {
+    Visibility {
+        visible: bool,
+    },
     SetType {
         id: u32,
         search: Option<crate::markers::Search>,
@@ -390,6 +393,10 @@ impl Studio {
     fn web_marker(&mut self, edit: MarkerEdit) -> Result<Value> {
         let valid = |hz: u32| (50_000..=1_000_000_000).contains(&hz);
         match edit {
+            MarkerEdit::Visibility { visible } => {
+                self.display.hide_markers = !visible;
+                return Ok(json!({}));
+            }
             MarkerEdit::SetType { id, search } => {
                 self.change_marker_type(id, search)?;
                 return Ok(json!({}));
@@ -490,7 +497,7 @@ impl Studio {
                             "ready":self.demo || !self.port.trim().is_empty(),"repeat":self.repeat,
                             "done":self.job.as_ref().map(|j|j.done.load(Ordering::Relaxed)),
                             "total":self.job.as_ref().map(|j|j.total),"source":if self.demo{"Demo"}else{"Instrument"},
-                            "usb":self.usb.status_label(self.usb_activity()), "port":self.port, "panelFrame":self.front.version,"panelStatus":self.front.status,"panelBusy":self.front.busy(),"pins":pins,"autoCount":self.display.auto_count(),"autoSearch":self.display.search,"markerSets":self.display.marker_sets.keys().collect::<Vec<_>>(),"step_hz":self.spacing.fixed.then(||self.spacing.step_hz().ok()).flatten(),"traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
+                            "usb":self.usb.status_label(self.usb_activity()), "port":self.port, "panelFrame":self.front.version,"panelStatus":self.front.status,"panelBusy":self.front.busy(),"pins":pins,"showMarkers":!self.display.hide_markers,"autoCount":self.display.auto_count(),"autoSearch":self.display.search,"markerSets":self.display.marker_sets.keys().collect::<Vec<_>>(),"step_hz":self.spacing.fixed.then(||self.spacing.step_hz().ok()).flatten(),"traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
                             "start":self.start,"stop":self.stop,"count":grid.map(|g|g.count.to_string()).unwrap_or_else(||self.count.clone())
                         }),
                     )

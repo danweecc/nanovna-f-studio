@@ -109,6 +109,7 @@ pub struct DisplaySettings {
     pub bands: crate::bands::Bands,
     pub scale: Scale,
     pub sinc: bool,
+    pub hide_markers: bool,
     pub pins: Vec<Pin>,
     pub search: crate::markers::Search,
     pub marker_sets: std::collections::BTreeMap<String, crate::markers::MarkerSet>,

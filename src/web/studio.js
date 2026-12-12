@@ -169,6 +169,7 @@ function draw() {
   });
   c.stroke();c.restore();
   c.textAlign="left";
+  if(state?.showMarkers===false)return;
   for(const pin of state?.pins || []) {
     const p=pin.sample;
     if(!pin.enabled || !p || !Number.isFinite(p[metric]) || p[0]<x0 || p[0]>x1)continue;
@@ -191,6 +192,11 @@ async function readState(){
       for(const id of ["start","stop","count"])el(id).value=s[id];
       if(!spanEdited) syncSpan();
       el("density").value=s.step_hz?"step":"count";if(s.step_hz)el("step").value=s.step_hz;densityControls();
+    }
+    if(el("showMarkers").checked!==s.showMarkers || el("pinValues").hidden===s.showMarkers) {
+      el("showMarkers").checked=s.showMarkers;
+      el("pinValues").hidden=!s.showMarkers;
+      draw();
     }
     updateMarkerSettings(s);updatePins(s.pins || []);await updateLCD(s);
     if(!repeatEdited)el("repeat").checked=s.repeat;
@@ -272,6 +278,7 @@ async function markerAction(data){
 }
 for(const id of ["autoCount","autoSearch"])el(id).onchange=()=>markerAction({op:"configure",count:Number(el("autoCount").value),search:el("autoSearch").value});
 el("pinType").onchange=()=>markerAction({op:"set_type",id:Number(el("pinId").value),search:el("pinType").value==="manual"?null:el("pinType").value}).finally(updatePinToggle);
+el("showMarkers").onchange=()=>markerAction({op:"visibility",visible:el("showMarkers").checked});
 el("pinToggle").onclick=()=>{
   const pin=state.pins.find(p=>String(p.id)===el("pinId").value);
   if(pin)markerAction({op:"enable",id:pin.id,enabled:!pin.enabled});
