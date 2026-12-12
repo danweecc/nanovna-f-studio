@@ -22,9 +22,9 @@ pub struct Scale {
 impl Default for Scale {
     fn default() -> Self {
         Self {
-            mode: ScaleMode::Auto,
+            mode: ScaleMode::Linear,
             low: 1.,
-            high: 5.,
+            high: 20.,
         }
     }
 }
@@ -176,7 +176,10 @@ impl PanelSettings {
             _ => None,
         };
         let scale = match field(&diag, "swr_manual") {
-            Some("0") => Some(Scale::default()),
+            Some("0") => Some(Scale {
+                mode: ScaleMode::Auto,
+                ..Scale::default()
+            }),
             Some("1") => (|| {
                 let low = field(&diag, "lower_tenths")?.parse::<u32>().ok()? as f64 / 10.;
                 let high = field(&diag, "upper_tenths")?.parse::<u32>().ok()? as f64 / 10.;
@@ -231,6 +234,14 @@ impl PanelSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn default_swr_axis_is_linear_one_to_twenty() {
+        assert_eq!(
+            DisplaySettings::default().scale.axis(1., 3.),
+            (1., 20., false)
+        );
+    }
+
     #[test]
     fn custom_scale_and_marker_frequencies() {
         let mut settings = DisplaySettings {

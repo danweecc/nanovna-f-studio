@@ -9,7 +9,7 @@
 #customRange input[type=number] {display:block;width:5.5em}
 #customRange .check {margin:0}
 #clipped {color:#f2cf78}
-#markers{grid-column:1/-1}summary{cursor:pointer;min-height:44px;align-content:center}#pinTools label,.tools{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}#pinMHz{width:9em}#density{min-height:0;padding:0;border:0;background:transparent}#pinValues{white-space:pre-wrap}.grid input[hidden]{display:none}
+#markers{grid-column:1/-1}summary{cursor:pointer;min-height:44px;align-content:center}#pinTools label,.tools{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}#pinMHz{width:9em}#density{min-height:0;padding:0;border:0;background:transparent}.grid input[hidden]{display:none}
 
 #physical{grid-column:1/-1}#lcd{display:block;max-width:100%;max-height:75dvh;cursor:pointer;touch-action:manipulation}#lcd[hidden]{display:none}#lcdError{color:#ffb6a4}
 
@@ -46,7 +46,7 @@ body.chart-view main {padding:0;max-width:none}
 .chart-view #measurement > .row,.chart-view #swrScale,.chart-view #trace {display:none}
 .chart-view #chartBar {display:flex;align-items:center;gap:5px;padding:2px 5px;flex-wrap:wrap}
 #chartBar button,#chartBar select {font-size:14px;padding:3px 8px;min-height:34px}
-#chartBar #quickMarkers[aria-pressed=true] {color:#72e2be;border-color:#509888}
+#chartBar #quickMarkers[aria-expanded=true] {color:#72e2be;border-color:#509888}
 #chartSource {order:1;flex:1;text-align:right;font-size:12px;color:#78e1c1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 #chartBar #run,#chartBar #stopBtn,#chartBar #expand {order:2;flex:none}
 #optionsPanel header > div {display:none}
@@ -91,4 +91,72 @@ body.chart-view main {padding:0;max-width:none}
   .chart-view #chartBar {padding:0 4px}
   #chartBar button,#chartBar select {min-height:30px;padding-block:1px}
   .chart-view .plot-frame {margin:0}
+}
+
+.chart-view #measurement {position:relative}
+#readings {position:absolute;right:5px;top:var(--bar-height,40px);z-index:3;
+  width:min(272px,100% - 10px);max-height:calc(100% - var(--bar-height,40px) - 5px);
+  overflow:auto;overscroll-behavior:contain;background:#142027f7;border:1px solid #465964;
+  border-radius:9px;padding:0 8px 5px;box-shadow:0 4px 16px #0006}
+#readings .row {position:sticky;top:0;background:#142027;padding:5px 0;gap:5px}
+#readings button {font-size:13px;min-height:32px;padding:3px 8px}
+#labels[aria-pressed=true] {color:#72e2be;border-color:#509888}
+.readouts {width:100%;max-width:266px;table-layout:fixed;border-collapse:collapse;font:12px/1.4 system-ui;font-variant-numeric:tabular-nums}
+.readouts th,.readouts td {text-align:right;padding:4px 1px;white-space:nowrap;border-bottom:1px solid #304149}
+.readouts th,.readouts td:last-child {color:#afc0cb;font-weight:400}
+.readouts :is(th,td):first-child {text-align:left;font-weight:650}
+.readouts td:nth-child(3) {font-weight:650}
+#markers {scroll-margin-top:54px}
+
+.readouts th:first-child {width:32px}
+.readouts :is(th,td):nth-child(2) {width:86px;text-align:left}
+.readouts th:nth-child(3) {width:54px}
+#chartStatus,#resetView {display:none}
+@media(min-width:1024px){
+  .chart-view:not(.focus) #chartBar {padding:6px 8px;gap:8px}
+  #chartBar #resetView {display:block}
+  #chartStatus {display:block;order:1;flex:1;min-width:0;overflow:hidden;white-space:nowrap;
+    text-overflow:ellipsis;text-align:right;color:#afc0cb;font-size:13px}
+  #chartBar #chartSource {flex:0 1 auto;max-width:24vw;font-size:13px}
+}
+
+#markerHeading {display:none}
+body.docked main {display:grid;grid-template-columns:minmax(0,1fr) clamp(210px,15vw,282px)}
+.docked #measurement {grid-area:1/1;min-width:0}
+#workspacePanel {grid-area:1/2;height:100dvh;overflow:auto;background:#192329;
+  border-left:1px solid #34434e;padding:0 8px;font-size:13px;overscroll-behavior:contain}
+#workspacePanel h2 {display:block;font-size:15px;margin:10px 0 6px}
+#workspacePanel #sweepSettings {margin:0;padding:0;border:0}
+#workspacePanel :is(#source,#status,#closePins),.docked #quickMarkers {display:none}
+#workspacePanel fieldset {margin:0;min-width:0}
+#workspacePanel .grid {display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+#workspacePanel .grid label {display:flex;align-items:center;justify-content:space-between;gap:3px}
+#workspacePanel .grid input {width:55%;margin:0}
+#workspacePanel :is(input,select,button) {font-size:13px;min-height:30px;padding:3px 5px;max-width:100%}
+#workspacePanel #density {padding:0;width:42%}
+#workspacePanel summary {min-height:32px}
+#workspacePanel .check {margin:0;min-height:32px}
+#workspacePanel .check input {min-height:0;margin:0;width:16px;height:16px;accent-color:#72e2be}
+#workspacePanel .tools label {min-width:0}
+#workspacePanel #readings {position:static;max-height:none;overflow:visible;width:100%;background:none;
+  border:0;border-top:1px solid #34434e;border-radius:0;margin-top:8px;padding:0;box-shadow:none}
+#workspacePanel #readings .row {position:static;background:none;padding:0 0 5px}
+#workspacePanel #readings button {flex:1}
+#workspacePanel .readouts {font-size:12px}
+#workspacePanel .readouts th:first-child {width:26px}
+#workspacePanel .readouts th:nth-child(2) {width:40%}
+#workspacePanel .readouts th:nth-child(3) {width:27%}
+#workspacePanel .readouts :is(th,td):nth-child(3) {padding-right:4px}
+@media(max-width:1500px){
+  #workspacePanel .readouts {font-size:11px}
+}
+#workspacePanel .readouts td:last-child:not([colspan]) {font-size:0}
+#workspacePanel .readouts td:last-child:not([colspan])::after {content:attr(data-short);font-size:11px}
+#workspacePanel .readouts td[colspan] {text-align:left}
+.docked .plot-frame {margin:0}
+body.docked #chartBar {padding:2px 5px;gap:5px}
+.docked #chartBar button,.docked #chartBar select {min-height:31px;font-size:13px;padding:3px 6px}
+.docked #chartBar #expand {font-size:20px}
+@media(max-width:1199px){
+  .docked #chartBar #chartSource {max-width:14vw}
 }

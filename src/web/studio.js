@@ -28,7 +28,7 @@ function controls() {
   el("stopBtn").disabled = !(online && !pending && state && state.running);
 }
 // The displayed range belongs to this browser. Repeated acquisitions reuse it.
-const scale = {range:"3", low:1, high:5, log:false};
+const scale = {range:"20", low:1, high:20, log:false};
 function validRange(low, high) {
   return Number.isFinite(low) && Number.isFinite(high) && low >= 1 && high > low && high <= 1e16;
 }
@@ -212,7 +212,7 @@ function draw() {
   const metric=Number(el("metric").value), values=rows.map(p=>p[metric]).filter(Number.isFinite);
   el("clipped").hidden=true;
   const compact=document.body.classList.contains("chart-view");
-  const wide=compact && w>h && h<560;
+  const wide=document.body.classList.contains("docked") || (compact && w>h && h<560);
   const left=wide?35:compact?(w<380?32:40):55, right=w-(compact?3:9);
   const top=wide?6:compact?9:14, bottom=h-(wide?17:compact?20:38);
   const guides=el("plotGuides");
@@ -332,8 +332,11 @@ async function readState(){
   chartLayout();
 }
 // Move the live controls so rotating a phone preserves edits and event handlers.
-const shortScreen=matchMedia("(orientation: landscape) and (max-height: 560px), (max-width: 520px), (orientation: portrait) and (max-width: 900px)");
+const wideToolbar=matchMedia("(min-width: 1024px)");
 const drawer=el("optionsPanel"), bar=el("chartBar"), chart=el("measurement");
+new ResizeObserver(()=>{
+  chart.style.setProperty("--bar-height",(bar.offsetHeight+3)+"px");
+}).observe(bar);
 const homes=new Map();
 let focused=false;
 function relocate(node,parent,before=null) {
@@ -342,13 +345,31 @@ function relocate(node,parent,before=null) {
   homes.set(node,home);
   parent.insertBefore(node,before);
 }
+// Keep one set of live controls so edits survive window resizing and focus mode.
+const panel=el("workspacePanel");
+function dockControls(dock){
+  if(dock===!panel.hidden)return;
+  panel.hidden=!dock;
+  document.body.classList.toggle("docked",dock);
+  if(dock){
+    panel.append(el("sweepSettings"),el("readings"));
+  }else{
+    drawer.insertBefore(el("sweepSettings"),el("markers"));
+    chart.insertBefore(el("readings"),chart.querySelector(".plot-frame"));
+  }
+  setReadings(false);
+}
 function chartLayout(){
-  const compact=(focused || shortScreen.matches) && el("physical").hidden && el("pairBox").hidden;
+  const compact=el("physical").hidden && el("pairBox").hidden;
   document.body.classList.toggle("focus",focused && compact);
   el("expand").textContent=focused?"×":"⛶";
   el("expand").setAttribute("aria-label",focused?"Restore controls":"Maximize chart");
   el("expand").title=el("expand").getAttribute("aria-label");
-  el("quickMarkers").setAttribute("aria-pressed",String(state?.showMarkers!==false));
+  const dock=compact && wideToolbar.matches && !focused;
+  if(!dock)dockControls(false);
+  if(!compact || focused)setReadings(false);
+  el("labels").setAttribute("aria-pressed",String(state?.showMarkers!==false));
+  el("labels").textContent=state?.showMarkers===false?"Labels off":"Labels on";
   if(compact!==document.body.classList.contains("chart-view")){
     document.body.classList.toggle("chart-view",compact);
     if(compact){
@@ -367,7 +388,12 @@ function chartLayout(){
     }
   }
   if(compact){
+    if(dock)dockControls(true);
+    const line=el("lineMode");
+    if(wideToolbar.matches && line.parentNode!==bar)bar.insertBefore(line,el("metric"));
+    if(!wideToolbar.matches && line.parentNode===bar)drawer.insertBefore(line,el("customRange"));
     el("chartSource").textContent=online ? el("source").textContent : "Offline";
+    el("chartStatus").textContent=el("status").textContent;
     el("range").hidden=el("metric").value!=="1";
     el("customRange").hidden=el("range").hidden || scale.range!=="custom";
     el("run").hidden=!!state?.running;
@@ -375,16 +401,33 @@ function chartLayout(){
     el("status").hidden=false;
   }
 }
-shortScreen.addEventListener("change",()=>{focused=false;chartLayout();});
+wideToolbar.addEventListener("change",chartLayout);
+el("resetView").onclick=resetView;
 el("options").onclick=()=>drawer.showModal();
 el("dismiss").onclick=()=>drawer.close();
 el("maximize").onclick=el("expand").onclick=()=>{focused=!focused;chartLayout();};
-el("quickMarkers").onclick=()=>markerAction({op:"visibility",visible:!state?.showMarkers});
+function setReadings(open){
+  el("readings").hidden=!open && panel.hidden;
+  el("quickMarkers").setAttribute("aria-expanded",String(open));
+}
+el("quickMarkers").onclick=()=>setReadings(el("readings").hidden);
+el("closePins").onclick=()=>{setReadings(false);el("quickMarkers").focus();};
+el("labels").onclick=async()=>{
+  await markerAction({op:"visibility",visible:!state?.showMarkers});
+  el("quickError").textContent=el("pinError").textContent;
+};
+el("managePins").onclick=()=>{
+  setReadings(false);
+  el("markers").querySelector("details").open=true;
+  drawer.showModal();
+  el("markers").scrollIntoView({block:"start"});
+};
 el("metric").addEventListener("change",chartLayout);
 el("range").addEventListener("change",()=>{
   if(document.body.classList.contains("chart-view") && el("range").value==="custom")drawer.showModal();
 });
 document.addEventListener("keydown",e=>{
+  if(e.key==="Escape" && !drawer.open)setReadings(false);
   if(e.key==="Escape" && focused && !drawer.open){focused=false;chartLayout();}
 });
 async function poll(){await refresh();setTimeout(poll,document.hidden?3000:900);}
@@ -402,7 +445,7 @@ for(const id of ["start","stop","count","step"])el(id).oninput=()=>{gridEdited=t
 el("repeat").onchange=()=>{repeatEdited=true;};
 el("form").onsubmit=e=>{e.preventDefault();if(!el("run").disabled)command("start");};
 el("stopBtn").onclick=()=>command("stop");
-el("metric").onchange=()=>{yView=null;scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));
+el("metric").onchange=()=>{renderReadings(state?.pins || []);yView=null;scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));
 
 el("pairForm").onsubmit=async event=>{
   event.preventDefault();
@@ -465,22 +508,53 @@ el("setSave").onclick=()=>{
 };
 el("setLoad").onclick=()=>markerAction({op:"load_set",name:el("setList").value});
 el("setDelete").onclick=()=>{if(confirm("Delete this saved marker set?"))markerAction({op:"delete_set",name:el("setList").value});};
+function renderReadings(pins){
+  const metric=Number(el("metric").value);
+  const table=document.createElement("table");
+  table.className="readouts";
+  const header=table.createTHead().insertRow();
+  for(const title of ["ID","MHz",["","SWR","S11 dB","S21 dB"][metric],"Mode"]){
+    const th=document.createElement("th");
+    th.scope="col";
+    th.textContent=title;
+    header.append(th);
+  }
+  const body=table.createTBody();
+  for(const pin of pins){
+    const row=body.insertRow(), id=row.insertCell();
+    id.textContent="M"+pin.id;
+    id.style.color=pin.color;
+    row.insertCell().textContent=pin.hz?(pin.hz/1e6).toFixed(6):"—";
+    const value=pin.sample?.[metric];
+    const reading=row.insertCell();
+    if(!pin.enabled)reading.textContent="—";
+    else if(!pin.hz)reading.textContent="Waiting";
+    else if(!pin.sample)reading.textContent=state?.samples?"Outside":"No data";
+    else if(!Number.isFinite(value))reading.textContent="—";
+    else reading.textContent=metric===1 && value>999?"∞":value.toFixed(2);
+    const mode=row.insertCell();
+    mode.textContent=markerType(pin);
+    mode.dataset.short=mode.textContent.replace("Auto ","").replace("Manual","Man");
+    mode.title=mode.textContent;
+  }
+  if(!pins.length){
+    const empty=body.insertRow().insertCell();
+    empty.colSpan=4;
+    empty.textContent="No markers configured";
+  }
+  el("quickValues").replaceChildren(table);
+  el("pinValues").replaceChildren(table.cloneNode(true));
+}
 let pinSignature="";
 function updatePins(pins){
-  const signature=JSON.stringify(pins);
+  const signature=JSON.stringify([!!state.samples,pins]);
   if(signature===pinSignature)return;
   pinSignature=signature;
   const list=el("pinId"), old=list.value;
   list.replaceChildren(...pins.map(p=>new Option("M"+p.id+" · "+markerType(p)+(p.hz?" · "+p.hz/1e6+" MHz":""),String(p.id))));
   if(pins.some(p=>String(p.id)===old))list.value=old;
   updatePinToggle();
-  el("pinValues").textContent=pins.map(p=>{
-    const label="M"+p.id+" · "+markerType(p);
-    if(!p.enabled)return label;
-    if(!p.hz)return label+" · Waiting for match";
-    if(!p.sample)return label+" · Outside sweep";
-    return label+" · "+(Number.isFinite(p.sample[1])?"SWR "+p.sample[1].toFixed(2):"SWR undefined");
-  }).join("   ");
+  renderReadings(pins);
   draw();
 }
 el("pinId").onchange=()=>{

@@ -18,25 +18,40 @@ Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **In
 
 ## Remote web control
 
-![Studio’s mobile web server showing the same demo sweep and controls in a landscape phone browser](docs/screenshots/remote-sweep.png)
+Leave the analyzer connected to Studio by USB and take your phone out to the antenna. You can start a repeating sweep, make an adjustment and watch the minimum SWR move on the next trace. A second computer can open the same page in a desktop browser. Studio serves the page while sharing is enabled, so there is no separate web app to install.
 
-The sweep grid uses about 80% of the phone browser viewport in landscape and 75% in portrait. [Preview portrait mode](docs/screenshots/portrait.png).
+### Connect a browser
 
-Pinch horizontally for frequency, vertically for the reading, or diagonally for both. Drag with one finger to pan and double-tap to reset. With a mouse, scroll over either axis, drag the chart and right-click to reset. The view stays in place during repeated sweeps. Zooming uses the samples already on the phone and leaves the instrument settings alone.
+1. Connect both devices to the same trusted local network. In Studio, select the USB instrument or choose **Demo** to try the page without hardware.
+2. Open **Remote web control** in the desktop sidebar and select **Share on local network**. If prompted by your firewall, allow access on your private network.
+3. Scan the QR code or use **Copy pairing link**. If you type the plain address, enter the eight-digit code shown in Studio.
 
-Tap **Controls** to edit the sweep or switch to the instrument screen. Tap **Markers** to hide or restore the labels, or use the expand button for a chart-only view.
+**Studio online** confirms the browser connection. Check the USB status separately to see whether the analyzer is connected. The page uses HTTP. Anyone with the pairing link can operate Studio while sharing is on. Choose **Turn off sharing** or close Studio to revoke access. Sharing starts off each time Studio opens and each session gets a new link.
 
-Connect your phone and computer to the same trusted local network. **Studio online** confirms that the browser has connected to the desktop app. Check **Sweep controls** for the instrument’s USB status.
+### Desktop browser
 
-Use **Show markers** beside **Manage markers** on the desktop or inside **Manage markers** on the phone to hide or restore the overlay and readings on both screens. Each marker keeps its frequency, tracking mode and individual on/off setting.
+At widths of 1,024 pixels and above, the sweep controls and live marker table stay beside the chart. Set the start and stop frequencies, choose a point count or a step in Hz, then select **Run sweep**. Each marker row shows its frequency, reading for the selected trace and tracking mode. Choose **Manage** to edit markers or the expand icon to hide the panel. Press Escape to bring it back.
 
-Open **Remote web control** in the desktop sidebar, then click **Share on local network**. Scan the QR code on a phone connected to the same network, or use **Copy pairing link**. If you type the plain address, enter the eight-digit pairing code from Studio. The top-right indicator reports the browser connection to Studio. The USB status appears beside Sweep controls after pairing. If your firewall asks, allow Studio on your private network. Sharing starts off each time Studio opens.
+![Desktop browser showing a 501-point demo sweep from 6.8 to 7.4 MHz with a 1–20 SWR scale and live marker values](docs/screenshots/desktop-web.png)
 
-Choose **Studio sweep** for USB measurements or **Instrument screen** to operate the analyzer’s own menus. Switching views keeps a running sweep active. The instrument screen can refresh automatically while visible, and **Save screen PNG** downloads the last captured frame.
+Scroll over the frequency or vertical axis to zoom that axis. Drag to pan and right-click or choose **Reset zoom** to restore the view. The zoom stays in place during repeat sweeps and does not change the instrument grid.
 
-**Studio sweep** shows the latest completed trace and sweep progress. Choose SWR, S11 or S21, change the frequency range and point count, run a single or repeating sweep, or stop the active sweep. The desktop selects the instrument or Demo source, channels and calibration. Running with unchanged frequency controls uses the desktop grid, including fixed-step mode. Use the density selector to choose points or a frequency step in Hz. On the SWR chart, **SWR scale** defaults to 1–3. Choose a preset, **Auto**, or **Custom** for minimum, maximum and logarithmic scaling. The range applies immediately to the completed trace and persists across repeat sweeps. The phone plots up to 2,048 evenly spaced samples. Studio retains the full sweep.
+### Phone browser
 
-Anyone with the pairing link can control sweeps while sharing is on. Use a trusted local network because the connection uses HTTP. **Turn off sharing** or close Studio to revoke the link. A new session generates a fresh link.
+Tap **Controls** to edit the sweep. Tap **Markers** to open the live readings, **Labels on/off** to change label visibility or **Manage** to edit markers. Close the list to see the full chart. The screenshots show the same demo sweep with **Auto** scaling.
+
+<p>
+  <img src="docs/screenshots/remote-sweep.png" width="64%" alt="Landscape phone view with a gold SWR trace and three coloured markers">
+  <img src="docs/screenshots/portrait.png" width="30%" alt="Portrait phone view with the live marker table open">
+</p>
+
+Pinch horizontally to zoom frequency, vertically to zoom the reading or diagonally for both. Drag with one finger to pan. Double-tap to reset.
+
+### Sweep and instrument views
+
+- **Studio sweep** shows the last completed trace and progress on the next sweep. Choose SWR, S11 or S21. Studio uses the desktop source, channels, calibration and sweep grid unless you change the range or spacing. The browser plots up to 2,048 evenly spaced samples. Studio keeps the full sweep.
+- **SWR scale** defaults to linear 1–20 on the desktop and in the browser. Saved preferences take precedence. Choose a preset, **Auto** or **Custom** to change the scale without running another sweep.
+- **Controls → Instrument screen** lets you operate the analyzer’s menus on compatible firmware. Enable automatic refresh or use **Save screen PNG** to download the last frame. Switching views keeps a running sweep active.
 
 ## Faster antenna sweeps
 

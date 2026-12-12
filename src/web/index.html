@@ -4,20 +4,26 @@
 <header><div><small>NanoVNA-F Studio</small><h1>Remote control</h1></div><span id="link">Connecting…</span></header>
 <nav aria-label="Remote control mode"><button id="hostMode" aria-pressed="true">Studio sweep</button><button id="mirrorMode" aria-pressed="false">Instrument screen</button></nav>
 <section id="pairBox" hidden><h2>Pair this browser</h2><form id="pairForm"><label>Enter the eight-digit code shown under Remote web control in Studio.<input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}" required></label><button>Pair with Studio</button></form><p id="pairError" role="alert"></p></section>
+<aside id="workspacePanel" aria-label="Sweep and marker controls" hidden></aside>
 <section data-host id="measurement"><div id="chartBar">
 <button id="options" aria-haspopup="dialog">Controls</button>
-<button id="quickMarkers" aria-pressed="true">Markers</button>
-<span id="chartSource"></span>
+<button id="quickMarkers" aria-expanded="false" aria-controls="readings">Markers</button>
+<button id="resetView">Reset zoom</button>
+<span id="chartStatus"></span><span id="chartSource"></span>
 <button id="expand" aria-label="Maximize chart" title="Maximize chart">⛶</button>
 </div><div class="row"><h2>Measurement</h2><button id="maximize" aria-label="Maximize chart">⛶</button><div class="tools"><select id="lineMode" aria-label="Trace interpolation"><option value="linear">Line · Linear</option><option value="sinc">Line · Sinc</option></select><select id="metric" aria-label="Trace"><option value="1">SWR</option><option value="2">S11 · dB</option><option value="3">S21 · dB</option></select></div></div>
-<div id="swrScale"><label>SWR scale <select id="range"><option value="auto">Auto</option><option value="2">1–2</option><option value="3" selected>1–3</option><option value="5">1–5</option><option value="10">1–10</option><option value="20">1–20</option><option value="custom">Custom</option></select></label>
+<div id="swrScale"><label>SWR scale <select id="range"><option value="auto">Auto</option><option value="2">1–2</option><option value="3">1–3</option><option value="5">1–5</option><option value="10">1–10</option><option value="20" selected>1–20</option><option value="custom">Custom</option></select></label>
 <form id="customRange" hidden><label>From<input id="low" type="number" min="1" max="1e16" step="any" value="1" required></label><label>To<input id="high" type="number" min="1" max="1e16" step="any" value="5" required></label><label class="check"><input id="logScale" type="checkbox">Log</label><button>Apply</button></form></div>
+<aside id="readings" aria-label="Marker readings" hidden>
+<h2 id="markerHeading">Markers</h2><div class="row"><button id="labels" aria-pressed="true">Labels on</button><button id="managePins">Manage</button><button id="closePins" aria-label="Close marker readings">Close</button></div>
+<div id="quickValues"></div><p role="alert" id="quickError"></p>
+</aside>
 <div class="plot-frame"><canvas id="plot" aria-label="Last completed sweep, frequency in MHz"></canvas><div id="plotGuides" aria-hidden="true"></div></div><p id="clipped" hidden></p><p id="trace">Waiting for Studio</p></section>
 <section data-host id="sweepSettings"><div class="row"><h2>Sweep controls</h2><span id="source"></span></div>
 <form id="form"><fieldset id="fields" disabled><div class="grid"><label>Start · MHz<input id="start" type="number" step="any" min=".05" max="1000" required></label><label>Stop · MHz<input id="stop" type="number" step="any" min=".05" max="1000" required></label><label><select id="density" aria-label="Sweep density"><option value="count">Points</option><option value="step">Step · Hz</option></select><input id="count" type="number" min="2" step="1" required><input id="step" type="number" min="1" step="1" value="10000" hidden></label></div><details><summary>Range options</summary><div class="tools"><label>Centre · MHz<input id="centre" type="number" step="any"></label><label>Span · MHz<input id="span" type="number" step="any"></label><button type="button" id="setSpan">Use centre and span</button></div><div class="tools"><button id="applyGrid" type="button">Apply range</button><button id="maxRange" type="button">Max range</button></div></details><label class="check"><input id="repeat" type="checkbox">Repeat sweep</label></fieldset>
 <div class="buttons"><button id="run" form="form" disabled>Run sweep</button><button id="stopBtn" type="button" disabled>Stop</button></div></form>
 <progress id="progress" hidden></progress><p id="status" role="status"></p><p id="error" role="alert"></p></section>
-<section id="markers" data-host><details><summary>Manage markers</summary><label class="check"><input id="showMarkers" type="checkbox" checked>Show markers</label><p id="pinValues"></p>
+<section id="markers" data-host><details><summary>Manage markers</summary><label class="check"><input id="showMarkers" type="checkbox" checked>Show markers</label><div id="pinValues"></div>
 <fieldset id="pinTools" disabled><div class="tools"><label>Auto markers <select id="autoCount"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
 <label>Search SWR <select id="autoSearch"><option value="dips">Dips</option><option value="peaks">Peaks</option><option value="both">Dips and peaks</option></select></label></div><br><label>Marker <select id="pinId" aria-label="Marker"></select></label>
 <label>Tracking <select id="pinType"><option value="manual">Manual</option><option value="dips">Auto dip</option><option value="peaks">Auto peak</option><option value="both">Dip or peak</option></select></label>
