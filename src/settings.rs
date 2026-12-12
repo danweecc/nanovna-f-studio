@@ -82,23 +82,42 @@ impl Scale {
 pub struct Pin {
     pub id: u32,
     pub hz: u32,
+    #[serde(default)]
+    pub automatic: bool,
+    #[serde(default)]
+    pub peak: bool,
+    #[serde(default)]
+    pub disabled: bool,
 }
-#[derive(Default, Serialize, Deserialize)]
+impl Pin {
+    pub fn manual(id: u32, hz: u32) -> Self {
+        Self {
+            id,
+            hz,
+            automatic: false,
+            disabled: false,
+            peak: false,
+        }
+    }
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DisplaySettings {
     pub bands: crate::bands::Bands,
     pub scale: Scale,
     pub pins: Vec<Pin>,
+    pub search: crate::markers::Search,
+    pub marker_sets: std::collections::BTreeMap<String, crate::markers::MarkerSet>,
 }
 impl DisplaySettings {
     pub fn pin(&mut self, hz: u32) {
-        if self.pins.iter().any(|p| p.hz == hz) {
+        if self.pins.iter().any(|p| !p.automatic && p.hz == hz) {
             return;
         }
         let id = (1..)
             .find(|id| self.pins.iter().all(|p| p.id != *id))
             .unwrap();
-        self.pins.push(Pin { id, hz });
+        self.pins.push(Pin::manual(id, hz));
     }
 }
 pub fn nearest(data: &[Point], hz: u32) -> Option<usize> {
@@ -190,7 +209,7 @@ impl PanelSettings {
                 } else {
                     *hz.get(i)?
                 };
-                (id > 0).then_some(Pin { id, hz })
+                (id > 0).then_some(Pin::manual(id, hz))
             })
             .collect::<Option<Vec<_>>>();
         Ok(Self {
@@ -272,7 +291,7 @@ mod tests {
         let p = PanelSettings::read(&mut Panel(true)).unwrap();
         assert_eq!(p.scale.unwrap().axis(1., 2.), (1.5, 20., false));
         assert_eq!(p.state, Some(false));
-        assert_eq!(p.pins.unwrap(), vec![Pin { id: 3, hz: 75000 }]);
+        assert_eq!(p.pins.unwrap(), vec![Pin::manual(3, 75000)]);
         assert!(matches!(p.view, Some(View::Smith)));
         let p = PanelSettings::read(&mut Panel(false)).unwrap();
         assert!(p.scale.is_none() && p.pins.is_none() && p.view.is_none());

@@ -411,7 +411,7 @@ impl Chart {
             }
         };
         let mut pin_hit = None;
-        for pin in &settings.pins {
+        for pin in settings.pins.iter().filter(|p| !p.disabled && p.hz != 0) {
             let Some(i) = nearest(data, pin.hz) else {
                 continue;
             };
@@ -454,6 +454,7 @@ impl Chart {
             *marker = i;
             if response.double_clicked() {
                 settings.pin(data[i].hz);
+                settings.find_markers(data);
             }
         }
         if let Some(pos) = hover

@@ -16,7 +16,7 @@ Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **In
 
 Open **Remote web control** in the desktop sidebar, then click **Share on local network**. Scan the QR code on a phone connected to the same network, or use **Copy pairing link**. If you type the plain address, enter the eight-digit pairing code from Studio. The top-right indicator reports the browser connection to Studio. The USB status appears beside Sweep controls after pairing. If your firewall asks, allow Studio on your private network. Sharing starts off each time Studio opens.
 
-Choose **Studio sweep** for USB measurements or **Instrument screen** to operate the analyzer�s own menus. Switching views keeps a running sweep active. The instrument screen can refresh automatically while visible, and **Save screen PNG** downloads the last captured frame.
+Choose **Studio sweep** for USB measurements or **Instrument screen** to operate the analyzer’s own menus. Switching views keeps a running sweep active. The instrument screen can refresh automatically while visible, and **Save screen PNG** downloads the last captured frame.
 
 **Studio sweep** shows the latest completed trace and sweep progress. Choose SWR, S11 or S21, change the frequency range and point count, run a single or repeating sweep, or stop the active sweep. The desktop selects the instrument or Demo source, channels and calibration. Running with unchanged frequency controls uses the desktop grid, including fixed-step mode. Use the density selector to choose points or a frequency step in Hz. On the SWR chart, **SWR scale** defaults to 1–3. Choose a preset, **Auto**, or **Custom** for minimum, maximum and logarithmic scaling. The range applies immediately to the completed trace and persists across repeat sweeps. The phone plots up to 2,048 evenly spaced samples. Studio retains the full sweep.
 
@@ -64,9 +64,9 @@ The peak button moves both cursors to maximum sampled S21. The −3 dB edges use
 
 ## Instrument front panel
 
-Choose **Instrument front panel** in Studio or on the paired phone, then **Read screen**. Click or tap the displayed LCD to operate the physical instrument�s menus. **Up**, **Down**, **Press** and **Hold** operate its navigation button. Studio reads the screen again after each input. Use **Read screen** after someone changes a setting on the instrument. The panel shares USB access with sweeps and requires firmware that answers the `capture panel` capability probe.
+Choose **Instrument front panel** in Studio or on the paired phone, then **Read screen**. Click or tap the displayed LCD to operate the physical instrument’s menus. **Up**, **Down**, **Press** and **Hold** operate its navigation button. Studio reads the screen again after each input. Use **Read screen** after someone changes a setting on the instrument. The panel shares USB access with sweeps and requires firmware that answers the `capture panel` capability probe.
 
-The desktop and phone sweep controls share a Studio frequency grid and numbered markers. Set start and stop, or use centre and span. Choose a point count or a step in Hz. Pin a frequency or the lowest measured SWR, move a pin, or remove it. The trace uses the firmware�s Gold colour (#FFD352), and numbered markers use its antenna marker palette. To change markers or settings on the instrument itself, use its mirrored front panel.
+The desktop and phone sweep controls share a Studio frequency grid and numbered markers. Set start and stop, or use centre and span. Choose a point count or a step in Hz. Pin a frequency or the lowest measured SWR, move a pin, or remove it. The trace uses the firmware’s Gold colour (#FFD352), and numbered markers use its antenna marker palette. To change markers or settings on the instrument itself, use its mirrored front panel.
 
 ## Instrument settings and markers
 
@@ -74,7 +74,12 @@ Select the instrument’s serial port and choose **Read instrument settings**. T
 
 Use **SWR scale** above the graph for automatic scaling, or choose **Linear** or **Log** and enter the lower and upper bounds. Presets cover 1–2, 1–3, 1–5, 1–10 and 1–20. The scale applies to the measurement, comparison and exported PNG. Marker readouts and CSV values retain their full range.
 
-Double-click the graph to pin a numbered marker. Hover over the marker or its label for frequency, SWR, impedance, S11 magnitude and available S21 magnitude and phase. **Markers** lets you pin the cursor or the lowest finite SWR, edit a marker frequency, jump to it, or remove it. Markers stay at their assigned frequencies across sweeps and display at the nearest measured sample inside the current range. Window preferences, sweep inputs, selected view, SWR scale and pins are saved locally when the app closes.
+Open **Manage markers** at the top of Acquisition or above the graph. Set **Count** from 0 to 7 and select **Dips**, **Peaks** or **Both**. Studio searches the full-resolution SWR trace after each completed sweep and calibration change. Slots without a qualifying local extremum show “waiting for a match”.
+
+Enter a frequency and choose **Add manual**, double-click a trace, or pin the cursor or lowest SWR. **Make manual** locks an automatic marker at its current frequency. Each marker has an **On** checkbox and a **Delete** button. Turning a marker off retains its settings. Hover over a plotted marker for frequency, SWR, impedance, S11 and available S21 values.
+
+Under **Marker sets**, enter a name and choose **Save set**. Select a saved name to load, replace or delete it. Sets store manual frequencies, automatic search settings and enabled states in Studio’s preferences. The paired web page edits the same markers under **Studio sweep → Manage markers**. Use **Instrument screen → Markers** for the instrument’s own marker bank.
+
 
 Use **Files → Open sweep CSV** to reopen a Studio export for offline inspection. **Files → Export S11 Touchstone** writes the displayed reflection data in 50 Ω real/imaginary format. The CSV export includes both measured channels when available.
 

@@ -10,6 +10,7 @@ mod efhw;
 mod front_panel;
 mod instrument_cal;
 mod instrument_files;
+mod markers;
 mod remote;
 mod screenshot;
 mod settings;
@@ -116,6 +117,7 @@ struct Preferences {
     use_instrument_cal: bool,
 }
 struct Studio {
+    marker_manager: markers::Manager,
     front: front_panel::Panel,
     remote: remote::Remote,
     spacing: spacing::Spacing,
@@ -167,6 +169,7 @@ struct Studio {
 impl Studio {
     fn new() -> Self {
         Self {
+            marker_manager: Default::default(),
             front: Default::default(),
             remote: Default::default(),
             spacing: Default::default(),
@@ -410,6 +413,7 @@ impl Studio {
         } else {
             self.raw.clone()
         };
+        self.display.find_markers(&self.data);
         self.efhw.analyze(&self.data);
         self.antenna = antenna::Summary::analyze(&self.data);
         self.vna.rebuild(&self.data);
@@ -594,94 +598,19 @@ impl Studio {
                 .config(menu.clone())
                 .ui(ui, |ui| self.display.bands.controls(ui));
             self.display.bands.legend(ui);
-            egui::containers::menu::MenuButton::new(format!(
-                "Markers ({})",
-                self.display.pins.len()
-            ))
-            .config(menu)
-            .ui(ui, |ui| {
-                ui.set_min_width(238.);
-                ui.small("Double-click a trace to pin a marker.");
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(
-                            !self.data.is_empty() && !self.comparing,
-                            Button::new("Pin cursor"),
-                        )
-                        .clicked()
-                    {
-                        self.display.pin(self.data[self.marker].hz);
-                    }
-                    if ui
-                        .add_enabled(
-                            !self.data.is_empty() && !self.comparing,
-                            Button::new("Pin lowest SWR"),
-                        )
-                        .clicked()
-                        && let Some((i, p)) = self
-                            .data
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, p)| View::Swr.value(**p).is_finite())
-                            .min_by(|(_, a), (_, b)| {
-                                View::Swr.value(**a).total_cmp(&View::Swr.value(**b))
-                            })
-                    {
-                        self.display.pin(p.hz);
-                        self.marker = i;
-                    }
-                });
-                let mut remove = None;
-                ScrollArea::vertical().max_height(235.).show(ui, |ui| {
-                    for pin in &mut self.display.pins {
-                        ui.push_id(pin.id, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.colored_label(
-                                    chart::marker_color(pin.id),
-                                    format!("M{}", pin.id),
-                                );
-                                let mut mhz = pin.hz as f64 / 1e6;
-                                if ui
-                                    .add(
-                                        DragValue::new(&mut mhz)
-                                            .speed(0.001)
-                                            .max_decimals(6)
-                                            .range(0.05..=1000.)
-                                            .suffix(" MHz"),
-                                    )
-                                    .changed()
-                                {
-                                    pin.hz = (mhz * 1e6).round() as u32
-                                }
-                                let index = settings::nearest(&self.data, pin.hz);
-                                if ui
-                                    .add_enabled(
-                                        index.is_some() && !self.comparing,
-                                        Button::new("Go"),
-                                    )
-                                    .clicked()
-                                {
-                                    self.marker = index.unwrap();
-                                }
-                                if ui
-                                    .small_button("×")
-                                    .on_hover_text("Remove marker")
-                                    .clicked()
-                                {
-                                    remove = Some(pin.id);
-                                }
-                            })
-                        });
-                    }
-                });
-                if let Some(id) = remove {
-                    self.display.pins.retain(|p| p.id != id)
-                }
-            });
+            if ui
+                .button(format!("Manage markers ({})", self.display.pins.len()))
+                .clicked()
+            {
+                self.marker_manager.open = true;
+            }
         });
     }
     fn controls(&mut self, ui: &mut Ui) {
         ui.heading("Acquisition");
+        if ui.button("Manage markers…").clicked() {
+            self.marker_manager.open = true;
+        }
         ui.add_space(16.);
         ui.label("Source");
         ui.horizontal(|ui| {
@@ -870,11 +799,7 @@ impl eframe::App for Studio {
                 count: self.count.clone(),
                 port: self.port.clone(),
                 view: self.view,
-                display: DisplaySettings {
-                    bands: self.display.bands.clone(),
-                    scale: self.display.scale,
-                    pins: self.display.pins.clone(),
-                },
+                display: self.display.clone(),
                 both_channels: self.both_channels,
                 use_instrument_cal: self.use_instrument_cal,
             },
@@ -972,6 +897,7 @@ impl eframe::App for Studio {
             self.stop_sweep();
         }
         self.panel_window(ui.ctx());
+        self.marker_window(ui.ctx());
         self.files.show(
             ui.ctx(),
             self.port.trim(),

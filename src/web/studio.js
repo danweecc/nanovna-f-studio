@@ -9,7 +9,8 @@ if (location.hash) history.replaceState(null, "", location.pathname);
 let rows = [], revision = -1, online = false, pending = false, gridEdited = false, repeatEdited = false, state;
 async function api(path, method = "GET", settings) {
   const headers = {Authorization: "Bearer " + (key || "")};
-  if (settings) headers["X-Sweep-Settings"] = JSON.stringify(settings);
+  if (settings) headers["X-Sweep-Settings"] = JSON.stringify(settings).replace(/[^\x20-\x7e]/g,
+    c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5500);
   try {
     const response = await fetch("/api/" + path, {method, headers, signal:controller.signal, cache:"no-store"});
@@ -22,7 +23,7 @@ function controls() {
   const idle = online && !pending && state && !state.busy && !state.running;
   el("fields").disabled = !idle;
   el("pinTools").disabled=!online || pending;
-  for(const id of ["pinMove","pinRemove","pinClear"])el(id).disabled=!el("pinId").value;
+  for(const id of ["pinMove","pinRemove","pinClear","pinToggle"])el(id).disabled=!el("pinId").value;
   el("run").disabled = !(idle && state.ready);
   el("stopBtn").disabled = !(online && !pending && state && state.running);
 }
@@ -108,7 +109,7 @@ function draw() {
   c.textAlign="left";
   for(const pin of state?.pins || []) {
     const p=pin.sample;
-    if(!p || !Number.isFinite(p[metric]) || p[0]<x0 || p[0]>x1)continue;
+    if(!pin.enabled || !p || !Number.isFinite(p[metric]) || p[0]<x0 || p[0]>x1)continue;
     const x=left+(p[0]-x0)/(x1-x0||1)*(right-left);
     const y=Math.max(top,Math.min(bottom,bottom-(axis(p[metric])-axisLo)/(axisHi-axisLo)*(bottom-top)));
     c.strokeStyle=c.fillStyle=pin.color;c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.stroke();
@@ -129,7 +130,7 @@ async function readState(){
       if(!spanEdited) syncSpan();
       el("density").value=s.step_hz?"step":"count";if(s.step_hz)el("step").value=s.step_hz;densityControls();
     }
-    updatePins(s.pins || []);await updateLCD(s);
+    updateMarkerSettings(s);updatePins(s.pins || []);await updateLCD(s);
     if(!repeatEdited)el("repeat").checked=s.repeat;
     el("status").textContent=s.status+(s.running?" · "+s.done+" / "+s.total:"");
     el("progress").hidden=!s.running;
@@ -186,20 +187,60 @@ el("applyGrid").onclick=async()=>{
   try{await api("grid","POST",gridInput());gridEdited=false;el("error").textContent="";await refresh();}
   catch(e){el("error").textContent=e.message;}
 };
+function markerType(p){return !p.enabled?"Off":p.automatic?(p.hz?(p.peak?"Auto peak":"Auto dip"):"Auto"):"Manual";}
+function updatePinToggle(){
+  const p=state?.pins.find(p=>String(p.id)===el("pinId").value);
+  el("pinToggle").textContent=p?.enabled?"Turn off":"Turn on";
+}
+function updateMarkerSettings(s){
+  el("autoCount").value=s.autoCount;el("autoSearch").value=s.autoSearch;
+  const names=s.markerSets || [],list=el("setList");
+  if(JSON.stringify(names)!==list.dataset.names){
+    const old=list.value;
+    list.replaceChildren(...names.map(n=>new Option(n,n)));
+    if(names.includes(old))list.value=old;
+    list.dataset.names=JSON.stringify(names);
+  }
+  el("setLoad").disabled=el("setDelete").disabled=!names.length;
+}
+async function markerAction(data){
+  try{await api("marker","POST",data);el("pinError").textContent="";await refresh();}
+  catch(e){el("pinError").textContent=e.message;}
+}
+for(const id of ["autoCount","autoSearch"])el(id).onchange=()=>markerAction({op:"configure",count:Number(el("autoCount").value),search:el("autoSearch").value});
+el("pinToggle").onclick=()=>{
+  const pin=state.pins.find(p=>String(p.id)===el("pinId").value);
+  if(pin)markerAction({op:"enable",id:pin.id,enabled:!pin.enabled});
+};
+el("setList").onchange=()=>{el("setName").value=el("setList").value;};
+el("setSave").onclick=()=>{
+  const name=el("setName").value.trim();
+  if(!state.markerSets.includes(name) || confirm("Replace this saved marker set?"))markerAction({op:"save_set",name});
+};
+el("setLoad").onclick=()=>markerAction({op:"load_set",name:el("setList").value});
+el("setDelete").onclick=()=>{if(confirm("Delete this saved marker set?"))markerAction({op:"delete_set",name:el("setList").value});};
 let pinSignature="";
 function updatePins(pins){
   const signature=JSON.stringify(pins);
   if(signature===pinSignature)return;
   pinSignature=signature;
   const list=el("pinId"), old=list.value;
-  list.replaceChildren(...pins.map(p=>new Option("M"+p.id+" · "+p.hz/1e6+" MHz",String(p.id))));
+  list.replaceChildren(...pins.map(p=>new Option("M"+p.id+" · "+markerType(p)+(p.hz?" · "+p.hz/1e6+" MHz":""),String(p.id))));
   if(pins.some(p=>String(p.id)===old))list.value=old;
-  el("pinValues").textContent=pins.map(p=>"M"+p.id+" · "+(p.sample?(Number.isFinite(p.sample[1])?"SWR "+p.sample[1].toFixed(2):"SWR undefined"):"Outside sweep")).join("   ");
+  updatePinToggle();
+  el("pinValues").textContent=pins.map(p=>{
+    const label="M"+p.id+" · "+markerType(p);
+    if(!p.enabled)return label;
+    if(!p.hz)return label+" · Waiting for match";
+    if(!p.sample)return label+" · Outside sweep";
+    return label+" · "+(Number.isFinite(p.sample[1])?"SWR "+p.sample[1].toFixed(2):"SWR undefined");
+  }).join("   ");
   draw();
 }
 el("pinId").onchange=()=>{
   const p=state?.pins.find(p=>String(p.id)===el("pinId").value);
-  if(p)el("pinMHz").value=p.hz/1e6;
+  if(p)el("pinMHz").value=p.hz?p.hz/1e6:"";
+  updatePinToggle();
 };
 el("plot").onclick=e=>{
   if(!rows.length)return;

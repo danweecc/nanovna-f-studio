@@ -32,9 +32,33 @@ struct GridInput {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum MarkerEdit {
-    Add { hz: u32 },
-    Move { id: u32, hz: u32 },
-    Remove { id: u32 },
+    Configure {
+        count: usize,
+        search: crate::markers::Search,
+    },
+    Enable {
+        id: u32,
+        enabled: bool,
+    },
+    SaveSet {
+        name: String,
+    },
+    LoadSet {
+        name: String,
+    },
+    DeleteSet {
+        name: String,
+    },
+    Add {
+        hz: u32,
+    },
+    Move {
+        id: u32,
+        hz: u32,
+    },
+    Remove {
+        id: u32,
+    },
     Clear,
     Minimum,
 }
@@ -362,18 +386,46 @@ impl Studio {
     fn web_marker(&mut self, edit: MarkerEdit) -> Result<Value> {
         let valid = |hz: u32| (50_000..=1_000_000_000).contains(&hz);
         match edit {
+            MarkerEdit::Configure { count, search } => {
+                self.display.configure_auto(count, search, &self.data)?;
+                return Ok(json!({}));
+            }
+            MarkerEdit::Enable { id, enabled } => {
+                self.display
+                    .pins
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .ok_or_else(|| anyhow!("Marker has been removed"))?
+                    .disabled = !enabled;
+            }
+            MarkerEdit::SaveSet { name } => {
+                self.display.save_set(&name)?;
+                return Ok(json!({}));
+            }
+            MarkerEdit::LoadSet { name } => {
+                self.display.load_set(&name, &self.data)?;
+                return Ok(json!({}));
+            }
+            MarkerEdit::DeleteSet { name } => {
+                ensure!(
+                    self.display.marker_sets.remove(name.trim()).is_some(),
+                    "Choose an existing set"
+                );
+            }
             MarkerEdit::Add { hz } => {
                 ensure!(valid(hz), "Choose 0.05–1000 MHz");
                 self.display.pin(hz);
             }
             MarkerEdit::Move { id, hz } => {
                 ensure!(valid(hz), "Choose 0.05–1000 MHz");
-                self.display
+                let pin = self
+                    .display
                     .pins
                     .iter_mut()
                     .find(|p| p.id == id)
-                    .ok_or_else(|| anyhow!("Marker has been removed"))?
-                    .hz = hz;
+                    .ok_or_else(|| anyhow!("Marker has been removed"))?;
+                pin.hz = hz;
+                pin.automatic = false;
             }
             MarkerEdit::Remove { id } => self.display.pins.retain(|p| p.id != id),
             MarkerEdit::Clear => self.display.pins.clear(),
@@ -389,6 +441,7 @@ impl Studio {
                 self.marker = i;
             }
         }
+        self.display.find_markers(&self.data);
         Ok(json!({}))
     }
     pub(crate) fn web_requests(&mut self, ctx: &egui::Context) {
@@ -422,7 +475,7 @@ impl Studio {
                     let pins:Vec<_>=self.display.pins.iter().map(|pin|{
                         let c=crate::chart::marker_color(pin.id);
                         let sample=crate::settings::nearest(&self.data,pin.hz).map(|i|{let p=self.data[i];[p.hz as f64,View::Swr.value(p),View::S11.value(p),View::S21.value(p)]});
-                        json!({"id":pin.id,"hz":pin.hz,"color":format!("#{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()),"sample":sample})
+                        json!({"id":pin.id,"hz":pin.hz,"automatic":pin.automatic,"peak":pin.peak,"enabled":!pin.disabled,"color":format!("#{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()),"sample":sample})
                     }).collect();
                     let grid = self.spacing.grid(&self.start, &self.stop, &self.count).ok();
                     Ok(
@@ -430,7 +483,7 @@ impl Studio {
                             "ready":self.demo || !self.port.trim().is_empty(),"repeat":self.repeat,
                             "done":self.job.as_ref().map(|j|j.done.load(Ordering::Relaxed)),
                             "total":self.job.as_ref().map(|j|j.total),"source":if self.demo{"Demo"}else{"Instrument"},
-                            "usb":self.usb.status_label(self.usb_activity()), "port":self.port, "panelFrame":self.front.version,"panelStatus":self.front.status,"panelBusy":self.front.busy(),"pins":pins,"step_hz":self.spacing.fixed.then(||self.spacing.step_hz().ok()).flatten(),"traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
+                            "usb":self.usb.status_label(self.usb_activity()), "port":self.port, "panelFrame":self.front.version,"panelStatus":self.front.status,"panelBusy":self.front.busy(),"pins":pins,"autoCount":self.display.auto_count(),"autoSearch":self.display.search,"markerSets":self.display.marker_sets.keys().collect::<Vec<_>>(),"step_hz":self.spacing.fixed.then(||self.spacing.step_hz().ok()).flatten(),"traceSource":self.source,"revision":self.remote.revision,"samples":self.data.len(),
                             "start":self.start,"stop":self.stop,"count":grid.map(|g|g.count.to_string()).unwrap_or_else(||self.count.clone())
                         }),
                     )
