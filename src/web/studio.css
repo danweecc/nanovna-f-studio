@@ -57,15 +57,15 @@ body.chart-view main {padding:0;max-width:none}
 #optionsPanel > .row button {min-height:36px}
 
 @media(max-width:560px) {
-  #chartBar #chartSource {display:block;flex:1 1 68px;text-align:left}
+  #chartBar #chartSource {display:block;order:1;flex:1 1 68px;text-align:left}
   #chartBar #clipped {margin:0;flex:1 0 auto}
   #chartBar #quickMarkers {margin-right:auto}
   #chartBar #run,#chartBar #stopBtn {margin-left:auto}
   #chartBar #expand {width:36px}
   #chartBar #metric,#chartBar #range {max-width:24vw}
   #chartBar #options,#chartBar #quickMarkers {flex:1}
-  #chartBar #chartSource {order:1;flex-basis:40%}
-  #chartBar #clipped {order:1}
+  #chartBar #chartSource {flex-basis:25%}
+  #chartBar #clipped {order:1;flex:0 0 auto}
   #optionsPanel nav {flex-wrap:wrap}
 }
 #chartBar #stopBtn {flex:none;background:#8a342e}

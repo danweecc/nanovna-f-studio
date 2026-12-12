@@ -124,7 +124,7 @@ function draw() {
   const metric=Number(el("metric").value), values=rows.map(p=>p[metric]).filter(Number.isFinite);
   el("clipped").hidden=true;
   const compact=document.body.classList.contains("chart-view");
-  const left=compact?40:55, right=w-(compact?3:9), top=compact?9:14, bottom=h-(compact?20:38);
+  const left=compact? (w<380?32:40) :55, right=w-(compact?3:9), top=compact?9:14, bottom=h-(compact?20:38);
   const guides=el("plotGuides");
   Object.assign(guides.style,{left:left+"px",top:top+"px",width:Math.max(0,right-left)+"px",height:Math.max(0,bottom-top)+"px"});
   const x0=rows.length?rows[0][0]:Number(state?.start)*1e6;
@@ -218,7 +218,7 @@ async function readState(){
   chartLayout();
 }
 // Move the live controls so rotating a phone preserves edits and event handlers.
-const shortScreen=matchMedia("(orientation: landscape) and (max-height: 560px), (max-width: 520px)");
+const shortScreen=matchMedia("(orientation: landscape) and (max-height: 560px), (max-width: 520px), (orientation: portrait) and (max-width: 900px)");
 const drawer=el("optionsPanel"), bar=el("chartBar"), chart=el("measurement");
 const homes=new Map();
 let focused=false;
