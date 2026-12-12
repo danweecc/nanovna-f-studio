@@ -1,5 +1,9 @@
 # NanoVNA-F Studio
 
+NanoVNA-F Studio is a desktop companion for our [alternative NanoVNA-F firmware](https://github.com/danweecc/nanovna-f). Connect over USB to sweep an antenna, compare traces, inspect resonances or capture the instrument screen. Studio checks which commands your firmware supports when it connects.
+
+**Firmware compatibility.** The original NanoVNA firmware is likely incompatible with Studio’s USB acquisition commands. You can explore the analyzer in **Demo** mode without connecting an instrument.
+
 Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna-f-studio/releases).
 
 - **Windows x64** · Run the setup executable. It installs for the current user and adds a Start menu shortcut.
