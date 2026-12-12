@@ -27,7 +27,7 @@ Section: science
 Priority: optional
 Architecture: $arch
 Maintainer: NanoVNA-F Studio <noreply@users.noreply.github.com>
-Depends: $deps, libgl1, libegl1, libxkbcommon0, libx11-6, libxcursor1, libxrandr2, libxi6, libwayland-client0
+Depends: $deps, libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxrandr2, libxi6, libwayland-client0
 Recommends: xdg-desktop-portal
 Description: Desktop sweep acquisition and analysis for the NanoVNA-F
 EOF
