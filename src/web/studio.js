@@ -64,6 +64,7 @@ el("customRange").onsubmit=e=>{
   }
   Object.assign(scale,{low,high,log:el("logScale").checked});
   saveScale();
+  if(drawer.open)drawer.close();
 };
 for (const id of ["low","high"]) el(id).oninput=()=>el("high").setCustomValidity("");
 try {
@@ -211,7 +212,64 @@ async function readState(){
     el("pairBox").hidden=!pairing;el("link").textContent=pairing?"Pairing required":"Studio unavailable";
     el("panelUsb").textContent=el("source").textContent="";el("status").textContent=pairing?"Pair this browser to view the instrument.":e.message+" · Check that Studio is sharing.";el("progress").hidden=true;}
   controls();
+  chartLayout();
 }
+// Move the live controls so rotating a phone preserves edits and event handlers.
+const shortScreen=matchMedia("(orientation: landscape) and (max-height: 560px)");
+const drawer=el("optionsPanel"), bar=el("chartBar"), chart=el("measurement");
+const homes=new Map();
+let focused=false;
+function relocate(node,parent,before=null) {
+  const home=document.createComment("control");
+  node.before(home);
+  homes.set(node,home);
+  parent.insertBefore(node,before);
+}
+function chartLayout(){
+  const compact=(focused || shortScreen.matches) && el("physical").hidden && el("pairBox").hidden;
+  document.body.classList.toggle("focus",focused && compact);
+  el("expand").textContent=focused?"×":"⛶";
+  el("expand").setAttribute("aria-label",focused?"Restore controls":"Maximize chart");
+  el("expand").title=el("expand").getAttribute("aria-label");
+  el("quickMarkers").setAttribute("aria-pressed",String(state?.showMarkers!==false));
+  if(compact!==document.body.classList.contains("chart-view")){
+    document.body.classList.toggle("chart-view",compact);
+    if(compact){
+      for(const node of [document.querySelector("header"),document.querySelector("nav"),el("lineMode"),el("customRange"),el("sweepSettings"),el("markers")])relocate(node,drawer);
+      for(const id of ["metric","range"])relocate(el(id),bar,el("quickMarkers"));
+      for(const id of ["run","stopBtn"])relocate(el(id),bar,el("expand"));
+      for(const id of ["progress","status","error"])relocate(el(id),chart);
+      el("range").setAttribute("aria-label","SWR scale");
+    }else{
+      drawer.close();
+      for(const [node,home] of homes)home.replaceWith(node);
+      homes.clear();
+      for(const id of ["range","run","stopBtn","status"])el(id).hidden=false;
+      el("customRange").hidden=scale.range!=="custom";
+    }
+  }
+  if(compact){
+    el("chartSource").textContent=online ? el("source").textContent : "Offline";
+    el("range").hidden=el("metric").value!=="1";
+    el("customRange").hidden=el("range").hidden || scale.range!=="custom";
+    el("run").hidden=!!state?.running;
+    el("stopBtn").hidden=!state?.running;
+    el("status").hidden=online && !state?.running;
+    if(!online)el("status").textContent=el("link").textContent;
+  }
+}
+shortScreen.addEventListener("change",()=>{focused=false;chartLayout();});
+el("options").onclick=()=>drawer.showModal();
+el("dismiss").onclick=()=>drawer.close();
+el("maximize").onclick=el("expand").onclick=()=>{focused=!focused;chartLayout();};
+el("quickMarkers").onclick=()=>markerAction({op:"visibility",visible:!state?.showMarkers});
+el("metric").addEventListener("change",chartLayout);
+el("range").addEventListener("change",()=>{
+  if(document.body.classList.contains("chart-view") && el("range").value==="custom")drawer.showModal();
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape" && focused && !drawer.open){focused=false;chartLayout();}
+});
 async function poll(){await refresh();setTimeout(poll,document.hidden?3000:900);}
 async function command(name){
   if(pending)return;
@@ -364,11 +422,14 @@ el("maxRange").addEventListener("click",()=>{spanEdited=false;syncSpan();});
 
 let lcdFrame=-1,lcdSending=false,nextRead=0;
 function mode(mirror){
+  el("optionsPanel").close();
+  focused=false;
   el("physical").hidden=!mirror;
   el("hostMode").setAttribute("aria-pressed",String(!mirror));
   el("mirrorMode").setAttribute("aria-pressed",String(mirror));
   for(const section of document.querySelectorAll("[data-host]"))section.hidden=mirror;
   el("livePanel").checked=false;
+  chartLayout();
   refresh();
 }
 el("hostMode").onclick=()=>mode(false);

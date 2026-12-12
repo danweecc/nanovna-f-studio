@@ -20,6 +20,8 @@ Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **In
 
 ![Studio’s mobile web server showing the same demo sweep and controls in a landscape phone browser](docs/screenshots/remote-sweep.png)
 
+In landscape, the chart fills the phone screen. Tap **Controls** to edit the sweep or switch to the instrument screen. Tap **Markers** to hide or restore the labels, or use the expand button for a chart-only view.
+
 Connect your phone and computer to the same trusted local network. **Studio online** confirms that the browser has connected to the desktop app. Check **Sweep controls** for the instrument’s USB status.
 
 Use **Show markers** beside **Manage markers** on the desktop or inside **Manage markers** on the phone to hide or restore the overlay and readings on both screens. Each marker keeps its frequency, tracking mode and individual on/off setting.
