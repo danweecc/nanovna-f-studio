@@ -27,7 +27,7 @@
 #customRange .check {margin:0}
 #clipped {color:#f2cf78}
 @media (orientation:landscape) and (min-width:540px) and (max-height:540px) {
-  #swrScale:not([hidden]) ~ canvas {height:clamp(100px,calc(100dvh - 223px),270px)}
+  #swrScale:not([hidden]) ~ .plot-frame canvas {height:clamp(100px,calc(100dvh - 223px),270px)}
 }
 
 #markers{grid-column:1/-1}summary{cursor:pointer;min-height:44px;align-content:center}#pinTools label,.tools{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}#pinMHz{width:9em}#density{min-height:0;padding:0;border:0;background:transparent}#pinValues{white-space:pre-wrap}.grid input[hidden]{display:none}
@@ -42,3 +42,9 @@ nav button[aria-pressed="true"]{background:#28493f;border-color:#72e2be;color:#e
   header{grid-column:1}nav[aria-label="Remote control mode"]{grid-column:2;justify-content:flex-end;margin:0}
   nav button{font-size:.85rem;padding:4px 8px}
 }
+
+.plot-frame { position:relative; }
+#plotGuides { position:absolute; pointer-events:none; overflow:hidden; }
+#plotGuides.active::before, #plotGuides.active::after { content:""; position:absolute; }
+#plotGuides.active::before { top:var(--y); left:0; width:100%; border-top:1px dashed #9c9c9c; }
+#plotGuides.active::after { left:var(--x); top:0; height:100%; border-left:1px dashed #9c9c9c; }

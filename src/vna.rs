@@ -262,6 +262,7 @@ impl Workspace {
         data: &Arc<Vec<Point>>,
         marker: &mut usize,
         settings: &mut DisplaySettings,
+        preferred_marker: Option<u32>,
     ) {
         self.reference_controls(ui, data);
         if data.is_empty() {
@@ -269,6 +270,11 @@ impl Workspace {
             return;
         }
         let points = self.normalized.as_deref().unwrap_or(data);
+        let id = settings.marker_at_sample(data, *marker, preferred_marker);
+        let ink = id
+            .map(crate::chart::marker_color)
+            .unwrap_or_else(|| crate::chart::cursor_text(ui));
+        let label = id.map_or_else(|| "Free".to_owned(), |id| format!("M{id}"));
         ui.horizontal_wrapped(|ui| {
             if let Some(band) = &self.filter {
                 let peak = points[band.peak];
@@ -300,7 +306,14 @@ impl Workspace {
                     "S21 unavailable · run a two-channel sweep or check the reference",
                 );
             }
-            ui.monospace(format!("Cursor {:.6} MHz", points[*marker].hz as f64 / 1e6));
+            ui.label(
+                RichText::new(format!(
+                    "{label:<4} {:>11.6} MHz",
+                    points[*marker].hz as f64 / 1e6
+                ))
+                .monospace()
+                .color(ink),
+            );
         });
         let height = ((ui.available_height() - 86.) * 0.5).max(115.);
         ScrollArea::vertical()
@@ -373,7 +386,11 @@ impl Workspace {
                             if self.normalize && !axis.metric.reflection() {
                                 ui.colored_label(AMBER, "Normalized");
                             }
-                            ui.monospace(plot.chart.readout(*marker, plot.reference.as_ref()));
+                            ui.label(
+                                RichText::new(plot.chart.readout(*marker, plot.reference.as_ref()))
+                                    .monospace()
+                                    .color(ink),
+                            );
                         });
                         ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
                             plot.chart.draw(
@@ -381,7 +398,11 @@ impl Workspace {
                                 View::S21,
                                 points,
                                 marker,
-                                (plot.reference.as_ref(), color),
+                                (
+                                    plot.reference.as_ref(),
+                                    color,
+                                    Id::unique(("vna viewport", i)),
+                                ),
                                 settings,
                             );
                         });

@@ -85,6 +85,8 @@ pub struct Pin {
     #[serde(default)]
     pub automatic: bool,
     #[serde(default)]
+    pub search: Option<crate::markers::Search>,
+    #[serde(default)]
     pub peak: bool,
     #[serde(default)]
     pub disabled: bool,
@@ -95,6 +97,7 @@ impl Pin {
             id,
             hz,
             automatic: false,
+            search: None,
             disabled: false,
             peak: false,
         }
@@ -105,6 +108,7 @@ impl Pin {
 pub struct DisplaySettings {
     pub bands: crate::bands::Bands,
     pub scale: Scale,
+    pub sinc: bool,
     pub pins: Vec<Pin>,
     pub search: crate::markers::Search,
     pub marker_sets: std::collections::BTreeMap<String, crate::markers::MarkerSet>,

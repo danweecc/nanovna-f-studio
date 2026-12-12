@@ -130,6 +130,9 @@ pub struct Monitor {
 }
 
 impl Monitor {
+    pub fn disconnected(&self) -> bool {
+        matches!(self.status, Some(Status::Missing | Status::Failed(_)))
+    }
     pub fn check(&mut self) {
         self.manual = true;
         self.refresh();
@@ -236,11 +239,27 @@ impl Monitor {
             } else if busy {
                 None
             } else if manual || found.is_some_and(probe_candidate) {
-                let _guard = access
-                    .try_lock()
-                    .map_err(|_| anyhow::anyhow!("USB port in use"))?;
+                let _guard = match access.try_lock() {
+                    Ok(guard) => guard,
+                    Err(std::sync::TryLockError::WouldBlock) => {
+                        return Ok(Check {
+                            port,
+                            ports: list.into_iter().map(|p| p.port_name).collect(),
+                            result: None,
+                        });
+                    }
+                    Err(err) => anyhow::bail!("USB access interrupted: {err}"),
+                };
                 Some(
-                    match Usb::probe(&port).and_then(|mut usb| Report::read(&mut usb)) {
+                    match (|| {
+                        if let Some(mut usb) = Usb::resume_panel(&port) {
+                            let report = Report::read(&mut usb)?;
+                            usb.park_panel(port.clone());
+                            Ok(report)
+                        } else {
+                            Usb::probe(&port).and_then(|mut usb| Report::read(&mut usb))
+                        }
+                    })() {
                         Ok(report) => Status::Online(report),
                         Err(err) => Status::Failed(format!("{err:#}")),
                     },

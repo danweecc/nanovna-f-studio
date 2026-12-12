@@ -1,5 +1,5 @@
 use crate::{chart::View, device::Point, settings::nearest};
-use eframe::egui::Ui;
+use eframe::egui::{Align, Layout, Ui, UiBuilder};
 
 #[derive(Default)]
 pub struct Summary {
@@ -58,17 +58,50 @@ impl Summary {
             width,
         }
     }
-    pub fn show(&self, ui: &mut Ui, data: &[Point], marker: &mut usize) {
+    /// Add the antenna readings to the cursor's wrapping row.
+    pub fn show(&self, ui: &mut Ui, data: &[Point], marker: &mut usize) -> f32 {
         let Some(i) = self.best else {
-            return;
+            return ui.available_size_before_wrap().x;
         };
-        ui.horizontal_wrapped(|ui|{
-            if ui.small_button(format!("Min SWR {:.3} at {:.6} MHz",View::Swr.value(data[i]),data[i].hz as f64/1e6)).clicked(){*marker=i;}
-            if let Some(hz)=self.resonance && ui.small_button(format!("X = 0 at {:.6} MHz",hz/1e6)).on_hover_text("Interpolated reactance zero nearest the best match. Select the closest sample.").clicked(){
-                *marker=nearest(data,hz.round() as u32).unwrap_or(i);
+        let minimum = format!(
+            "Min SWR {:.2} at {:.6} MHz",
+            View::Swr.value(data[i]),
+            data[i].hz as f64 / 1e6
+        );
+        let resonance = self
+            .resonance
+            .map(|hz| (format!("X = 0 at {:.6} MHz", hz / 1e6), hz));
+        let bandwidth = self
+            .width
+            .map(|width| format!("2:1 BW {:.3} kHz", width / 1e3));
+        let readings = |ui: &mut Ui| {
+            let mut selected = ui.small_button(&minimum).clicked().then_some(i);
+            if let Some((label,hz)) = &resonance
+                && ui.small_button(label).on_hover_text("Interpolated reactance zero nearest the best match. Select the closest sample.").clicked()
+            {
+                selected = nearest(data,hz.round() as u32);
             }
-            if let Some(width)=self.width{ui.label(format!("2:1 BW {:.3} kHz",width/1e3));}
-        });
+            if let Some(label) = &bandwidth {
+                ui.label(label);
+            }
+            selected
+        };
+        let mut measure = ui.new_child(
+            UiBuilder::new()
+                .id_salt("antenna_readout_width")
+                .layout(Layout::left_to_right(Align::Center))
+                .invisible()
+                .sizing_pass(),
+        );
+        readings(&mut measure);
+        let space = ui.available_size_before_wrap().x - measure.min_size().x;
+        if space > 0.0 {
+            ui.add_space(space.floor());
+        }
+        if let Some(index) = readings(ui) {
+            *marker = index;
+        }
+        (space - ui.spacing().item_spacing.x).max(0.)
     }
 }
 
@@ -76,6 +109,37 @@ impl Summary {
 mod tests {
     use super::*;
     use num_complex::Complex64 as C;
+    #[test]
+    fn summary_fits_the_cursor_row_and_wraps_on_small_windows() {
+        let data = [Point {
+            hz: 14_100_000,
+            s11: C::new(0.2, 0.),
+            s21: C::default(),
+        }];
+        let summary = Summary {
+            best: Some(0),
+            resonance: Some(14_100_000.),
+            width: Some(20_000.),
+        };
+        for wide in [true, false] {
+            eframe::egui::__run_test_ui(|ui| {
+                ui.set_width(if wide { 1100. } else { 250. });
+                ui.horizontal_wrapped(|ui| {
+                    let right = ui.max_rect().right();
+                    let cursor = ui.strong("Cursor   14.100000 MHz   SWR 1.500").rect;
+                    summary.show(ui, &data, &mut 0);
+                    let bounds = ui.min_rect();
+                    assert!(bounds.right() <= right + 1.);
+                    if wide {
+                        assert!((bounds.right() - right).abs() <= 1.);
+                        assert!(bounds.bottom() <= cursor.bottom() + 5.);
+                    } else {
+                        assert!(bounds.bottom() > cursor.bottom() + 5.);
+                    }
+                });
+            });
+        }
+    }
     #[test]
     fn zero_reactance_and_bounded_match() {
         let data = [-0.5, 0., 0.5]

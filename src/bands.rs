@@ -2,7 +2,13 @@ use eframe::egui::*;
 use serde::{Deserialize, Serialize};
 
 const HAM: Color32 = Color32::from_rgb(102, 190, 255);
-const MARS: Color32 = Color32::from_rgb(222, 152, 255);
+
+// Display ranges from the alternative firmware's antenna band table.
+const VHF_UHF: &[(&str, u32, u32)] = &[
+    ("6 m", 50_000_000, 54_000_000),
+    ("2 m", 144_000_000, 146_000_000),
+    ("70 cm", 430_000_000, 440_000_000),
+];
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Band {
@@ -48,6 +54,8 @@ fn parse_plan(text: &str) -> Result<Vec<Band>, usize> {
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Plan {
+    #[serde(default)]
+    preset_revision: u8,
     enabled: bool,
     bands: Vec<Band>,
     #[serde(skip)]
@@ -55,24 +63,18 @@ struct Plan {
 }
 
 impl Plan {
-    fn preset(ham: bool) -> Self {
-        let bands = if ham {
-            crate::comparison::BANDS
-                .iter()
-                .map(|&(name, start, stop)| Band {
-                    label: name.into(),
-                    start,
-                    stop,
-                })
-                .collect()
-        } else {
-            vec![Band {
-                label: "2–30 MHz coverage".into(),
-                start: 2_000_000,
-                stop: 30_000_000,
-            }]
-        };
+    fn preset() -> Self {
+        let bands = crate::comparison::BANDS
+            .iter()
+            .chain(VHF_UHF)
+            .map(|&(name, start, stop)| Band {
+                label: name.into(),
+                start,
+                stop,
+            })
+            .collect();
         Self {
+            preset_revision: 1,
             enabled: false,
             bands,
             draft: None,
@@ -94,7 +96,7 @@ impl Plan {
             .join("\n")
     }
 
-    fn editor(&mut self, ui: &mut Ui, ham: bool) {
+    fn editor(&mut self, ui: &mut Ui) {
         let draft = self
             .draft
             .get_or_insert_with(|| Self::format_ranges(&self.bands));
@@ -130,7 +132,7 @@ impl Plan {
                 self.draft = None;
             }
             if ui.button("Load preset").clicked() {
-                let preset = Self::preset(ham);
+                let preset = Self::preset();
                 self.draft = Some(Self::format_ranges(&preset.bands));
             }
         });
@@ -139,62 +141,60 @@ impl Plan {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Bands {
+    #[serde(deserialize_with = "load_ham")]
     ham: Plan,
-    mars: Plan,
-    #[serde(skip)]
-    edit_mars: bool,
+}
+
+fn load_ham<'de, D: serde::Deserializer<'de>>(source: D) -> Result<Plan, D::Error> {
+    let mut plan = Plan::deserialize(source)?;
+    if plan.preset_revision == 0 {
+        for &(label, start, stop) in VHF_UHF {
+            let covered = plan.bands.iter().any(|b| {
+                (b.start < stop && start < b.stop)
+                    || b.label
+                        .replace(' ', "")
+                        .eq_ignore_ascii_case(&label.replace(' ', ""))
+            });
+            if !covered {
+                plan.bands.push(Band {
+                    label: label.into(),
+                    start,
+                    stop,
+                });
+            }
+        }
+        plan.preset_revision = 1;
+    }
+    Ok(plan)
 }
 
 impl Default for Bands {
     fn default() -> Self {
         Self {
-            ham: Plan::preset(true),
-            mars: Plan::preset(false),
-            edit_mars: false,
+            ham: Plan::preset(),
         }
     }
 }
 
 impl Bands {
-    fn active(&self) -> impl Iterator<Item = (&Plan, Color32, &'static str)> {
-        [(&self.ham, HAM, "Ham"), (&self.mars, MARS, "MARS")]
-            .into_iter()
-            .filter(|(plan, _, _)| plan.enabled)
-    }
-
     pub fn controls(&mut self, ui: &mut Ui) {
         ui.set_width(320.);
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.ham.enabled, RichText::new("Ham").color(HAM));
-            ui.checkbox(&mut self.mars.enabled, RichText::new("MARS").color(MARS));
-        });
-        ui.small("Frequency plots only. MARS defaults to broad 2–30 MHz coverage. Enter individual assignments below.");
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.edit_mars, false, "Edit Ham");
-            ui.selectable_value(&mut self.edit_mars, true, "Edit MARS");
-        });
-        if self.edit_mars {
-            self.mars.editor(ui, false);
-        } else {
-            self.ham.editor(ui, true);
-        }
+        self.ham.editor(ui);
     }
 
-    pub fn legend(&self, ui: &mut Ui) {
-        for (_, color, name) in self.active() {
-            ui.colored_label(color, format!("■ {name}"));
-        }
+    pub fn toggles(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.ham.enabled, RichText::new("Ham bands").color(HAM))
+            .on_hover_text("Highlight the configured amateur radio bands on frequency plots");
     }
 
     pub fn describe(&self, ui: &mut Ui, hz: u32) {
-        for (plan, color, name) in self.active() {
-            for band in &plan.bands {
+        if self.ham.enabled {
+            for band in &self.ham.bands {
                 if (band.start..=band.stop).contains(&hz) {
                     ui.colored_label(
-                        color,
+                        HAM,
                         format!(
-                            "{name} · {}  {}–{} MHz",
+                            "Ham · {}  {}–{} MHz",
                             band.label,
                             band.start as f64 / 1e6,
                             band.stop as f64 / 1e6
@@ -208,10 +208,11 @@ impl Bands {
     pub fn paint(&self, painter: &Painter, area: Rect, left: f64, right: f64) {
         let painter = painter.with_clip_rect(area);
         let x = |hz| area.left() + ((hz - left) / (right - left)) as f32 * area.width();
-        for (row, (plan, color, _)) in self.active().enumerate() {
-            let y = area.top() + 13. + 19. * row as f32;
+        if self.ham.enabled {
+            let y = area.top() + 13.;
             let mut label_end = area.left();
-            let mut visible: Vec<_> = plan
+            let mut visible: Vec<_> = self
+                .ham
                 .bands
                 .iter()
                 .filter_map(|band| {
@@ -222,17 +223,17 @@ impl Bands {
             visible.sort_by_key(|(band, _, _)| band.start);
             for (band, a, b) in visible {
                 let rect = Rect::from_x_y_ranges(a..=b, area.y_range());
-                painter.rect_filled(rect, 0., color.gamma_multiply(0.13));
-                painter.line_segment([pos2(a, y), pos2(b.max(a + 1.), y)], (2., color));
+                painter.rect_filled(rect, 0., HAM.gamma_multiply(0.13));
+                painter.line_segment([pos2(a, y), pos2(b.max(a + 1.), y)], (2., HAM));
                 let label =
-                    painter.layout_no_wrap(band.label.clone(), FontId::proportional(11.), color);
+                    painter.layout_no_wrap(band.label.clone(), FontId::proportional(11.), HAM);
                 let max_left = area.right() - label.size().x;
                 let start = ((a + b) * 0.5 - label.size().x * 0.5)
                     .min(max_left)
                     .max(area.left());
                 if start >= label_end && start <= max_left {
                     label_end = start + label.size().x + 5.;
-                    painter.galley(pos2(start, y + 1.), label, color);
+                    painter.galley(pos2(start, y + 1.), label, HAM);
                 }
             }
         }
@@ -242,6 +243,29 @@ impl Bands {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrades_saved_ham_plan_once_and_keeps_custom_ranges() {
+        let mut saved = serde_json::to_value(Bands::default()).unwrap();
+        let ham = saved["ham"].as_object_mut().unwrap();
+        ham.remove("preset_revision");
+        ham.insert("enabled".into(), true.into());
+        ham.insert(
+            "bands".into(),
+            serde_json::json!([{"label":"Local repeater","start":145000000,"stop":145100000}]),
+        );
+        let mut bands: Bands = serde_json::from_value(saved).unwrap();
+        assert!(bands.ham.enabled);
+        assert_eq!(
+            Plan::format_ranges(&bands.ham.bands),
+            "Local repeater, 145, 145.1\n6 m, 50, 54\n70 cm, 430, 440"
+        );
+        bands.ham.bands.pop();
+        let restored: Bands = serde_json::from_value(serde_json::to_value(bands).unwrap()).unwrap();
+        assert_eq!(restored.ham.bands.len(), 2);
+        let preset = Plan::format_ranges(&Plan::preset().bands);
+        assert!(preset.ends_with("6 m, 50, 54\n2 m, 144, 146\n70 cm, 430, 440"));
+    }
 
     #[test]
     fn clips_highlights_and_preserves_hz_precision() {
@@ -256,14 +280,12 @@ mod tests {
     }
 
     #[test]
-    fn independent_overlays() {
-        let mut bands = Bands::default();
-        assert_eq!(bands.active().count(), 0);
-        bands.ham.enabled = true;
-        assert_eq!(bands.active().count(), 1);
-        bands.mars.enabled = true;
-        assert_eq!(bands.active().count(), 2);
-        bands.ham.enabled = false;
-        assert_eq!(bands.active().next().unwrap().2, "MARS");
+    fn opens_legacy_settings_with_mars_enabled() {
+        let mut saved = serde_json::to_value(Bands::default()).unwrap();
+        saved["mars"] = serde_json::json!({"enabled":true,"bands":[{"label":"Coverage","start":2000000,"stop":30000000}]});
+        let loaded: Bands = serde_json::from_value(saved.clone()).unwrap();
+        let updated = serde_json::to_value(loaded).unwrap();
+        assert_eq!(updated["ham"], saved["ham"]);
+        assert!(updated.get("mars").is_none());
     }
 }

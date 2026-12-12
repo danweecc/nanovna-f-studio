@@ -12,6 +12,7 @@ mod instrument_cal;
 mod instrument_files;
 mod markers;
 mod remote;
+mod screen_tiles;
 mod screenshot;
 mod settings;
 mod spacing;
@@ -34,11 +35,14 @@ use std::{
     thread,
 };
 
+const STUDIO_TITLE: &str = concat!("NanoVNA-F Studio ", env!("CARGO_PKG_VERSION"));
+
 fn main() -> eframe::Result {
     eframe::run_native(
         "NanoVNA-F Studio",
         eframe::NativeOptions {
             viewport: ViewportBuilder::default()
+                .with_title(STUDIO_TITLE)
                 .with_inner_size([1160., 740.])
                 .with_min_inner_size([820., 550.]),
             ..Default::default()
@@ -220,8 +224,8 @@ impl Studio {
         }
     }
     fn usb_activity(&self) -> Option<&'static str> {
-        if self.front.busy() {
-            Some("Instrument front panel")
+        if self.marker_manager.transfer.is_some() {
+            Some("Marker set transfer")
         } else if self.screens.busy() {
             Some("Capturing LCD")
         } else if self.files.busy() {
@@ -577,40 +581,42 @@ impl Studio {
         self.update_chart();
     }
     fn display_controls(&mut self, ui: &mut Ui) {
+        egui::ComboBox::from_id_salt("trace-interpolation")
+            .selected_text(if self.display.sinc {
+                "Line · Sinc"
+            } else {
+                "Line · Linear"
+            })
+            .width(95.)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.display.sinc, false, "Linear");
+                ui.selectable_value(&mut self.display.sinc, true, "Sinc");
+            })
+            .response
+            .on_hover_text("Display interpolation between measured sweep points");
+
         let menu = egui::containers::menu::MenuConfig::new()
             .close_behavior(PopupCloseBehavior::CloseOnClickOutside);
-        ui.horizontal_wrapped(|ui| {
-            if self.comparing || (!self.vna.options.active && self.view == View::Swr) {
-                let scale = self.display.scale;
-                let label = if scale.mode == ScaleMode::Auto {
-                    "SWR scale · Auto".into()
-                } else {
-                    format!("SWR scale · {}–{}", scale.low, scale.high)
-                };
-                egui::containers::menu::MenuButton::new(label)
-                    .config(menu.clone())
-                    .ui(ui, |ui| {
-                        ui.set_min_width(205.);
-                        self.display.scale.controls(ui);
-                    });
-            }
-            egui::containers::menu::MenuButton::new("Bands")
+        if self.comparing || (!self.vna.options.active && self.view == View::Swr) {
+            let scale = self.display.scale;
+            let label = if scale.mode == ScaleMode::Auto {
+                "SWR scale · Auto".into()
+            } else {
+                format!("SWR scale · {}–{}", scale.low, scale.high)
+            };
+            egui::containers::menu::MenuButton::new(label)
                 .config(menu.clone())
-                .ui(ui, |ui| self.display.bands.controls(ui));
-            self.display.bands.legend(ui);
-            if ui
-                .button(format!("Manage markers ({})", self.display.pins.len()))
-                .clicked()
-            {
-                self.marker_manager.open = true;
-            }
-        });
+                .ui(ui, |ui| {
+                    ui.set_min_width(205.);
+                    self.display.scale.controls(ui);
+                });
+        }
+        self.display.bands.toggles(ui);
+        egui::containers::menu::MenuButton::new("Edit bands…")
+            .config(menu.clone())
+            .ui(ui, |ui| self.display.bands.controls(ui));
     }
     fn controls(&mut self, ui: &mut Ui) {
-        ui.heading("Acquisition");
-        if ui.button("Manage markers…").clicked() {
-            self.marker_manager.open = true;
-        }
         ui.add_space(16.);
         ui.label("Source");
         ui.horizontal(|ui| {
@@ -844,11 +850,25 @@ impl eframe::App for Studio {
                     {
                         self.view = View::Swr;
                     }
+                    let tracked = self.display.marker_at_sample(
+                        &self.data,
+                        self.marker,
+                        self.marker_manager.selected_id,
+                    );
                     self.panel = panel;
                     self.raw = Arc::new(data);
                     self.source = source;
                     self.marker = self.marker.min(self.raw.len() - 1);
                     self.rebuild();
+                    if let Some(pin) = self
+                        .display
+                        .pins
+                        .iter()
+                        .find(|p| Some(p.id) == tracked && !p.disabled)
+                        && let Some(index) = settings::nearest(&self.data, pin.hz)
+                    {
+                        self.marker = index;
+                    }
                     self.status = format!(
                         "Sweep complete in {:.1} s",
                         job.started.elapsed().as_secs_f64()
@@ -886,7 +906,12 @@ impl eframe::App for Studio {
             self.status = message;
             self.png_result = None;
         }
-        self.front.tick(ctx, self.port.trim(), self.demo);
+        self.poll_marker_transfer();
+        if self.marker_manager.transfer.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        self.front
+            .tick(ctx, self.port.trim(), self.demo || self.usb.disconnected());
         let busy = self.usb_activity().is_some();
         self.usb
             .tick(ctx, &mut self.port, &mut self.ports, self.demo, busy);
@@ -901,19 +926,14 @@ impl eframe::App for Studio {
         self.files.show(
             ui.ctx(),
             self.port.trim(),
-            !self.demo
-                && self.job.is_none()
-                && self.import_job.is_none()
-                && !self.screens.busy()
-                && !self.front.busy(),
+            !self.demo && self.job.is_none() && self.import_job.is_none() && !self.screens.busy(),
             self.usb.access.clone(),
         );
         let can_capture = !self.demo
             && !self.port.trim().is_empty()
             && self.job.is_none()
             && self.import_job.is_none()
-            && !self.files.busy()
-            && !self.front.busy();
+            && !self.files.busy();
         self.screens.show(
             ui.ctx(),
             self.port.trim(),
@@ -922,11 +942,21 @@ impl eframe::App for Studio {
         );
         let activity = self.usb_activity();
         let mut png_path = None;
+        let mut chart_rect = None;
+        let single_chart = !self.vna.options.active && !self.comparing;
+        let can_export = !self.data.is_empty() && self.png_result.is_none();
+        let png_destination = || {
+            rfd::FileDialog::new()
+                .add_filter("PNG image", &["png"])
+                .set_file_name("sweep.png")
+                .save_file()
+                .map(|p| p.with_extension("png"))
+        };
         ui.spacing_mut().item_spacing = vec2(10., 8.);
         egui::Panel::top("header").show(ui, |ui| {
             ui.add_space(6.);
             ui.horizontal(|ui| {
-                ui.heading("NanoVNA-F Studio");
+                ui.heading(STUDIO_TITLE);
                 self.usb.header(ui, self.demo, activity);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.menu_button("Files", |ui| {
@@ -945,6 +975,10 @@ impl eframe::App for Studio {
                         {
                             ui.close();
                             self.files.open(self.port.trim(), self.usb.access.clone());
+                        }
+                        if single_chart && ui.add_enabled(can_export, Button::new("Save workspace PNG…")).clicked() {
+                            ui.close();
+                            png_path = png_destination().map(|p| (p,false));
                         }
                         ui.separator();
                         if ui
@@ -1015,15 +1049,12 @@ impl eframe::App for Studio {
                     });
                     if ui
                         .add_enabled(
-                            !self.data.is_empty() && self.png_result.is_none(),
-                            Button::new("Export PNG"),
-                        ).on_hover_text("Save the desktop chart")
+                            can_export,
+                            Button::new(if single_chart { "Save chart PNG…" } else { "Save workspace PNG…" }),
+                        ).on_hover_text(if single_chart { "Save the displayed plot with its axes, traces and markers" } else { "Save the displayed measurement workspace" })
                         .clicked()
                     {
-                        png_path = rfd::FileDialog::new()
-                            .add_filter("PNG image", &["png"])
-                            .set_file_name("sweep.png")
-                            .save_file();
+                        png_path = png_destination().map(|p| (p,single_chart));
                     }
                     if ui.add_enabled(can_capture && !self.screens.busy() && !self.files.busy(), Button::new("Capture LCD"))
                         .on_hover_text("Read the instrument screen over USB and preview it before saving")
@@ -1060,10 +1091,8 @@ impl eframe::App for Studio {
             .default_size(270.)
             .resizable(true)
             .show(ui, |ui| {
-                let controls_enabled = self.import_job.is_none()
-                    && !self.files.busy()
-                    && !self.screens.busy()
-                    && !self.front.busy();
+                let controls_enabled =
+                    self.import_job.is_none() && !self.files.busy() && !self.screens.busy();
                 let scroll_height = (ui.available_height() - 92.).max(0.);
                 ScrollArea::vertical()
                     .max_height(scroll_height)
@@ -1073,6 +1102,10 @@ impl eframe::App for Studio {
                         self.remote.controls(ui);
                         if ui.button("Instrument front panel…").clicked() {
                             self.front.open = true;
+                        }
+                        ui.heading("Acquisition");
+                        if ui.button("Manage markers…").clicked() {
+                            self.marker_manager.open = true;
                         }
                         ui.add_enabled_ui(controls_enabled && self.job.is_none(), |ui| {
                             self.controls(ui)
@@ -1084,6 +1117,7 @@ impl eframe::App for Studio {
                 ui.separator();
                 ui.add_enabled_ui(controls_enabled, |ui| self.sweep_controls(ui));
             });
+        let marker_rect = self.marker_dock(ui);
         let measurement = CentralPanel::default().show(ui, |ui| {
             ui.add_space(8.);
             ui.horizontal_wrapped(|ui| {
@@ -1128,6 +1162,27 @@ impl eframe::App for Studio {
                     self.comparing = true;
                     self.vna.options.active = false;
                 }
+                ui.separator();
+                if !self.vna.options.active && !self.comparing {
+                    for view in View::ALL {
+                        if self.efhw.active && matches!(view, View::S21 | View::Phase) {
+                            continue;
+                        }
+                        if self.data.first().is_some_and(|p| p.s21.re.is_nan())
+                            && matches!(view, View::S21 | View::Phase)
+                        {
+                            continue;
+                        }
+                        if ui
+                            .selectable_value(&mut self.view, view, view.title())
+                            .changed()
+                        {
+                            self.update_chart()
+                        }
+                    }
+                    ui.separator();
+                }
+                self.display_controls(ui);
                 if !self.data.is_empty() {
                     ui.label(format!(
                         "{} points  ·  {}  ·  {}",
@@ -1145,7 +1200,6 @@ impl eframe::App for Studio {
                     ));
                 }
             });
-            self.display_controls(ui);
             if self.efhw.active {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong("EFHW antenna analyzer");
@@ -1173,8 +1227,13 @@ impl eframe::App for Studio {
                 );
             }
             if self.vna.options.active {
-                self.vna
-                    .show(ui, &self.data, &mut self.marker, &mut self.display);
+                self.vna.show(
+                    ui,
+                    &self.data,
+                    &mut self.marker,
+                    &mut self.display,
+                    self.marker_manager.selected_id,
+                );
                 return;
             }
             if self.comparing {
@@ -1193,27 +1252,6 @@ impl eframe::App for Studio {
                 );
                 return;
             }
-            ui.horizontal(|ui| {
-                for view in View::ALL {
-                    if self.efhw.active && matches!(view, View::S21 | View::Phase) {
-                        continue;
-                    }
-                    if self.data.first().is_some_and(|p| p.s21.re.is_nan())
-                        && matches!(view, View::S21 | View::Phase)
-                    {
-                        continue;
-                    }
-                    if ui
-                        .selectable_value(&mut self.view, view, view.title())
-                        .changed()
-                    {
-                        self.update_chart()
-                    }
-                }
-            });
-            if !self.efhw.active {
-                self.antenna.show(ui, &self.data, &mut self.marker);
-            }
             if self.panel_chart.is_some() {
                 ui.horizontal(|ui| {
                     ui.colored_label(TRACE_YELLOW, "USB sweep");
@@ -1223,38 +1261,109 @@ impl eframe::App for Studio {
                     );
                 });
             }
-            self.chart.draw(
-                ui,
-                self.view,
-                &self.data,
-                &mut self.marker,
-                (self.panel_chart.as_ref(), TRACE_YELLOW),
-                &mut self.display,
-            );
-
-            if let Some(&p) = self.data.get(self.marker) {
-                let z = 50. * (1. + p.s11) / (1. - p.s11);
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong("Cursor");
-                    ui.monospace(format!("{:.6} MHz", p.hz as f64 / 1e6));
-                    ui.label(format!(
-                        "SWR {}   ·   Z {:.2} {:+.2}j Ω",
-                        chart::swr_label(p),
-                        z.re,
-                        z.im
-                    ));
-                    if p.s21.is_finite() {
-                        ui.label(format!(
-                            "S21 {:.2} dB   {:.1}°",
-                            View::S21.value(p),
-                            View::Phase.value(p)
-                        ));
-                    }
-                });
-            }
+            ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                let mut probe_gap = Rect::NOTHING;
+                if let Some(&p) = self.data.get(self.marker) {
+                    let z = 50. * (1. + p.s11) / (1. - p.s11);
+                    ui.horizontal_wrapped(|ui| {
+                        let id = self.display.marker_at_sample(
+                            &self.data,
+                            self.marker,
+                            self.marker_manager.selected_id,
+                        );
+                        let ink = id
+                            .map(chart::marker_color)
+                            .unwrap_or_else(|| chart::cursor_text(ui));
+                        let name = id.map_or_else(|| "Free".to_owned(), |id| format!("M{id}"));
+                        ui.label(
+                            RichText::new(format!("{name:<4}"))
+                                .monospace()
+                                .strong()
+                                .color(ink),
+                        );
+                        ui.label(
+                            RichText::new(format!("{:>11.6} MHz", p.hz as f64 / 1e6))
+                                .monospace()
+                                .color(ink),
+                        );
+                        let mut last = ui.label(
+                            RichText::new(if self.view == View::Swr {
+                                format!("SWR {:>9}", chart::compact_swr(p))
+                            } else {
+                                format!(
+                                    "SWR {:>6}   ·   Z {:>8.2} {:+8.2}j Ω",
+                                    chart::swr_label(p),
+                                    z.re,
+                                    z.im
+                                )
+                            })
+                            .monospace()
+                            .color(ink),
+                        );
+                        if self.view != View::Swr && p.s21.is_finite() {
+                            last = ui.label(
+                                RichText::new(format!(
+                                    "S21 {:>7.2} dB  {:>6.1}°",
+                                    View::S21.value(p),
+                                    View::Phase.value(p)
+                                ))
+                                .monospace()
+                                .color(ink),
+                            );
+                        }
+                        let left = ui.available_rect_before_wrap().left();
+                        let width = if self.efhw.active {
+                            ui.available_size_before_wrap().x
+                        } else {
+                            self.antenna.show(ui, &self.data, &mut self.marker)
+                        };
+                        probe_gap = Rect::from_min_size(
+                            pos2(left, last.rect.top()),
+                            vec2(width, last.rect.height()),
+                        );
+                    });
+                }
+                let plot = ui
+                    .with_layout(Layout::top_down(Align::Min), |ui| {
+                        if self.data.is_empty() {
+                            self.chart.frequency_range = self
+                                .spacing
+                                .grid(&self.start, &self.stop, &self.count)
+                                .ok()
+                                .map(|g| (g.start, g.stop));
+                        }
+                        self.chart.draw(
+                            ui,
+                            self.view,
+                            &self.data,
+                            &mut self.marker,
+                            (
+                                self.panel_chart.as_ref(),
+                                TRACE_YELLOW,
+                                Id::unique("measurement viewport"),
+                            ),
+                            &mut self.display,
+                        )
+                    })
+                    .inner;
+                chart_rect = Some(plot.0);
+                if let Some(probe) = plot.1 {
+                    probe.paint_footer(ui, probe_gap, self.view);
+                }
+            });
         });
-        if let Some(path) = png_path {
-            let rect = measurement.response.rect;
+        if let Some((path, chart_only)) = png_path {
+            let rect = if chart_only {
+                let Some(rect) = chart_rect else {
+                    self.status = "No chart available to save".into();
+                    return;
+                };
+                rect
+            } else {
+                marker_rect.map_or(measurement.response.rect, |r| {
+                    r.union(measurement.response.rect)
+                })
+            };
             let scale = ui.ctx().pixels_per_point();
             let ctx = ui.ctx().clone();
             let (tx, rx) = std::sync::mpsc::channel();

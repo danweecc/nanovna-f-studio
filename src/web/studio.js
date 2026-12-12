@@ -23,7 +23,7 @@ function controls() {
   const idle = online && !pending && state && !state.busy && !state.running;
   el("fields").disabled = !idle;
   el("pinTools").disabled=!online || pending;
-  for(const id of ["pinMove","pinRemove","pinClear","pinToggle"])el(id).disabled=!el("pinId").value;
+  for(const id of ["pinMove","pinRemove","pinClear","pinToggle","pinType"])el(id).disabled=!el("pinId").value;
   el("run").disabled = !(idle && state.ready);
   el("stopBtn").disabled = !(online && !pending && state && state.running);
 }
@@ -66,6 +66,55 @@ el("customRange").onsubmit=e=>{
   saveScale();
 };
 for (const id of ["low","high"]) el(id).oninput=()=>el("high").setCustomValidity("");
+try {
+  if(localStorage.getItem("studio-line-mode")==="sinc")el("lineMode").value="sinc";
+} catch {}
+el("lineMode").onchange=()=>{
+  try {localStorage.setItem("studio-line-mode",el("lineMode").value);} catch {}
+  draw();
+};
+
+// Lanczos-3 on an intact uniform frequency grid, split at missing readings.
+function tracePath(rows, metric, sinc, width, vertex) {
+  const n=rows.length;
+  const spacing=n>1?(rows[n-1][0]-rows[0][0])/(n-1):0;
+  const uniform=sinc && spacing>0 && rows.every((p,i)=>
+    (!i || p[0]>rows[i-1][0]) && Math.abs(p[0]-rows[0][0]-i*spacing)<=1);
+  const steps=uniform?Math.min(32,Math.max(2,Math.ceil(2*width/n))):1;
+  const kernels=[];
+  for(let k=1;k<steps;k++){
+    const weights=Array.from({length:6},(_,j)=>{
+      const x=Math.PI*(k/steps+2-j);
+      return Math.sin(x)/x * (Math.sin(x/3)/(x/3));
+    });
+    const sum=weights.reduce((a,b)=>a+b,0);
+    kernels.push(weights.map(w=>w/sum));
+  }
+  for(let first=0;first<n;){
+    if(!Number.isFinite(rows[first][metric])){first++;continue;}
+    let end=first;
+    while(end+1<n && Number.isFinite(rows[end+1][metric]))end++;
+    vertex(rows[first][0],rows[first][metric],true);
+    for(let i=first;i<end;i++){
+      const a=rows[i][metric], slope=rows[i+1][metric]-a;
+      for(let k=1;k<steps && end-first>=2;k++){
+        const t=k/steps;
+        let y=a+t*slope;
+        for(let j=0;j<6;j++){
+          const off=j-2, index=i+off;
+          let v;
+          if(index<first)v=rows[first][metric]+(index-first)*(rows[first+1][metric]-rows[first][metric]);
+          else if(index>end)v=rows[end][metric]+(index-end)*(rows[end][metric]-rows[end-1][metric]);
+          else v=rows[index][metric];
+          y+=kernels[k-1][j]*(v-(a+off*slope));
+        }
+        vertex(rows[i][0]+t*(rows[i+1][0]-rows[i][0]),y,false);
+      }
+      vertex(rows[i+1][0],rows[i+1][metric],false);
+    }
+    first=end+1;
+  }
+}
 function draw() {
   if(!el("physical").hidden)return;
   const canvas=el("plot"), w=canvas.clientWidth, h=canvas.clientHeight, ratio=devicePixelRatio||1;
@@ -73,8 +122,23 @@ function draw() {
   const c=canvas.getContext("2d"); c.scale(ratio,ratio); c.font="12px system-ui";c.fillStyle="#afc0cb";
   const metric=Number(el("metric").value), values=rows.map(p=>p[metric]).filter(Number.isFinite);
   el("clipped").hidden=true;
+  const left=55, right=w-9, top=14, bottom=h-38;
+  const guides=el("plotGuides");
+  Object.assign(guides.style,{left:left+"px",top:top+"px",width:Math.max(0,right-left)+"px",height:Math.max(0,bottom-top)+"px"});
+  const x0=rows.length?rows[0][0]:Number(state?.start)*1e6;
+  const x1=rows.length?rows[rows.length-1][0]:Number(state?.stop)*1e6;
+  if(Number.isFinite(x0) && x1>x0 && right>left){
+    const columns=Math.min(8,Math.max(1,Math.floor((right-left)/105)),Math.max(1,Math.round(x1-x0)));
+    c.strokeStyle="#34434e";
+    for(let i=0;i<=columns;i++){
+      const x=left+(right-left)*i/columns;
+      c.beginPath();c.moveTo(x,top);c.lineTo(x,bottom);c.stroke();
+      c.textAlign=i===0?"left":i===columns?"right":"center";
+      c.fillText(String(Math.round(x0+(x1-x0)*i/columns)/1e6),x,bottom+15);
+    }
+    c.textAlign="center";c.fillText("Frequency (MHz)",(left+right)/2,h-5);c.textAlign="left";
+  }
   if (!values.length) {c.fillText(rows.length?"No finite values for this trace":"Run a sweep to view its trace",12,h/2);return;}
-  const left=55, right=w-9, top=14, bottom=h-28;
   let lo=Math.min(...values), hi=Math.max(...values);
   let log=false;
   if(metric===1) {
@@ -90,21 +154,19 @@ function draw() {
   const axis=v=>log?Math.log(v):v;
   const axisLo=axis(lo), axisHi=axis(hi);
 
-  const x0=rows[0][0],x1=rows[rows.length-1][0];
   for(let i=0;i<=4;i++){
     const y=bottom+(top-bottom)*i/4;
     c.strokeStyle="#34434e";c.beginPath();c.moveTo(left,y);c.lineTo(right,y);c.stroke();
     const tick=axisLo+(axisHi-axisLo)*i/4;
     c.fillText(Number((log?Math.exp(tick):tick).toPrecision(4)).toString(),0,y+4);
   }
-  c.fillText((x0/1e6)+" MHz",left,h-5);c.textAlign="right";c.fillText((x1/1e6)+" MHz",right,h-5);
   c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
-  c.beginPath();c.strokeStyle="#ffd352";c.lineWidth=2;let connect=false;
-  for(const p of rows){
-    if(!Number.isFinite(p[metric])){connect=false;continue;}
-    const x=left+(p[0]-x0)/(x1-x0||1)*(right-left), y=bottom-(axis(p[metric])-axisLo)/(axisHi-axisLo)*(bottom-top);
-    if(connect)c.lineTo(x,y);else c.moveTo(x,y);connect=true;
-  }
+  c.beginPath();c.strokeStyle="#ffd352";c.lineWidth=2;
+  tracePath(rows,metric,el("lineMode").value==="sinc" && state?.samples===rows.length,w,(hz,value,start)=>{
+    const x=left+(hz-x0)/(x1-x0||1)*(right-left);
+    const y=bottom-(axis(log?Math.max(value,lo*.01):value)-axisLo)/(axisHi-axisLo)*(bottom-top);
+    if(start)c.moveTo(x,y);else c.lineTo(x,y);
+  });
   c.stroke();c.restore();
   c.textAlign="left";
   for(const pin of state?.pins || []) {
@@ -137,7 +199,7 @@ async function readState(){
     if(s.running){el("progress").max=s.total;el("progress").value=s.done;}
     if(el("physical").hidden && revision!==s.revision){
       const data=await api("trace");rows=data.rows;revision=data.revision;draw();
-    }
+    } else if(el("physical").hidden && !rows.length)draw();
     el("trace").textContent=s.samples ? s.traceSource+" · "+s.samples+" points"+(s.samples>rows.length?" · "+rows.length+" displayed":"") : "No completed sweep";
   }catch(e){online=false;const pairing=e.status===401;
     el("pairBox").hidden=!pairing;el("link").textContent=pairing?"Pairing required":"Studio unavailable";
@@ -190,6 +252,7 @@ el("applyGrid").onclick=async()=>{
 function markerType(p){return !p.enabled?"Off":p.automatic?(p.hz?(p.peak?"Auto peak":"Auto dip"):"Auto"):"Manual";}
 function updatePinToggle(){
   const p=state?.pins.find(p=>String(p.id)===el("pinId").value);
+  el("pinType").value=p?.search || "manual";
   el("pinToggle").textContent=p?.enabled?"Turn off":"Turn on";
 }
 function updateMarkerSettings(s){
@@ -208,6 +271,7 @@ async function markerAction(data){
   catch(e){el("pinError").textContent=e.message;}
 }
 for(const id of ["autoCount","autoSearch"])el(id).onchange=()=>markerAction({op:"configure",count:Number(el("autoCount").value),search:el("autoSearch").value});
+el("pinType").onchange=()=>markerAction({op:"set_type",id:Number(el("pinId").value),search:el("pinType").value==="manual"?null:el("pinType").value}).finally(updatePinToggle);
 el("pinToggle").onclick=()=>{
   const pin=state.pins.find(p=>String(p.id)===el("pinId").value);
   if(pin)markerAction({op:"enable",id:pin.id,enabled:!pin.enabled});
@@ -242,6 +306,19 @@ el("pinId").onchange=()=>{
   if(p)el("pinMHz").value=p.hz?p.hz/1e6:"";
   updatePinToggle();
 };
+function hidePlotGuides(){
+  el("plotGuides").classList.remove("active");
+  el("plot").style.cursor="";
+}
+el("plot").onpointermove=e=>{
+  if(e.pointerType==="touch"){hidePlotGuides();return;}
+  const guides=el("plotGuides"), rect=guides.getBoundingClientRect();
+  const x=e.clientX-rect.left, y=e.clientY-rect.top;
+  if(x<0 || y<0 || x>=rect.width || y>=rect.height){hidePlotGuides();return;}
+  guides.style.setProperty("--x",x+"px");guides.style.setProperty("--y",y+"px");
+  guides.classList.add("active");el("plot").style.cursor="crosshair";
+};
+el("plot").onpointerleave=el("plot").onpointercancel=hidePlotGuides;
 el("plot").onclick=e=>{
   if(!rows.length)return;
   const rect=el("plot").getBoundingClientRect();
@@ -293,7 +370,7 @@ el("livePanel").onchange=()=>{nextRead=0;};
 
 async function updateLCD(s){
   if(el("physical").hidden)return;
-  const ready=s.source==="Instrument" && !!s.port && !s.busy && !s.running && !lcdSending;
+  const ready=s.source==="Instrument" && !!s.port && !s.busy && !s.running && !s.panelBusy && !lcdSending;
   el("lcdRead").disabled=!ready;
   el("livePanel").disabled=s.source!=="Instrument" || !s.port;
   if(el("livePanel").disabled)el("livePanel").checked=false;

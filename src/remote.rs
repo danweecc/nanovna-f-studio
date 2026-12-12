@@ -32,6 +32,10 @@ struct GridInput {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum MarkerEdit {
+    SetType {
+        id: u32,
+        search: Option<crate::markers::Search>,
+    },
     Configure {
         count: usize,
         search: crate::markers::Search,
@@ -386,6 +390,10 @@ impl Studio {
     fn web_marker(&mut self, edit: MarkerEdit) -> Result<Value> {
         let valid = |hz: u32| (50_000..=1_000_000_000).contains(&hz);
         match edit {
+            MarkerEdit::SetType { id, search } => {
+                self.change_marker_type(id, search)?;
+                return Ok(json!({}));
+            }
             MarkerEdit::Configure { count, search } => {
                 self.display.configure_auto(count, search, &self.data)?;
                 return Ok(json!({}));
@@ -456,7 +464,6 @@ impl Studio {
             }
             let busy = self.closing
                 || self.import_job.is_some()
-                || self.front.busy()
                 || self.screens.busy()
                 || self.files.busy();
             let result: Result<Value> = match msg.action {
@@ -475,7 +482,7 @@ impl Studio {
                     let pins:Vec<_>=self.display.pins.iter().map(|pin|{
                         let c=crate::chart::marker_color(pin.id);
                         let sample=crate::settings::nearest(&self.data,pin.hz).map(|i|{let p=self.data[i];[p.hz as f64,View::Swr.value(p),View::S11.value(p),View::S21.value(p)]});
-                        json!({"id":pin.id,"hz":pin.hz,"automatic":pin.automatic,"peak":pin.peak,"enabled":!pin.disabled,"color":format!("#{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()),"sample":sample})
+                        json!({"id":pin.id,"hz":pin.hz,"automatic":pin.automatic,"search":pin.automatic.then(||pin.search.unwrap_or(self.display.search)),"peak":pin.peak,"enabled":!pin.disabled,"color":format!("#{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()),"sample":sample})
                     }).collect();
                     let grid = self.spacing.grid(&self.start, &self.stop, &self.count).ok();
                     Ok(

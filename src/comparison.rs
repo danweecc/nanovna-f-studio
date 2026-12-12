@@ -216,24 +216,46 @@ impl Comparison {
             if self.rows.is_empty() {
                 ui.label("The sweep is outside the preset HF band windows.");
             }
-            m.chart.draw(
-                ui,
-                View::Swr,
-                &m.points,
-                &mut self.marker,
-                (Some(&b.chart), TRACE_YELLOW),
-                settings,
+            let size = vec2(
+                ui.available_width(),
+                (ui.available_height()
+                    - ui.text_style_height(&TextStyle::Body)
+                    - ui.spacing().item_spacing.y)
+                    .max(1.),
             );
+            ui.allocate_ui(size, |ui| {
+                m.chart.draw(
+                    ui,
+                    View::Swr,
+                    &m.points,
+                    &mut self.marker,
+                    (
+                        Some(&b.chart),
+                        TRACE_YELLOW,
+                        Id::unique("comparison viewport"),
+                    ),
+                    settings,
+                );
+            });
         } else {
             ui.label("Change the wire length, repeat the sweep, then capture the modified trace.");
-            b.chart.draw(
-                ui,
-                View::Swr,
-                &b.points,
-                &mut self.marker,
-                (None, AMBER),
-                settings,
+            let size = vec2(
+                ui.available_width(),
+                (ui.available_height()
+                    - ui.text_style_height(&TextStyle::Body)
+                    - ui.spacing().item_spacing.y)
+                    .max(1.),
             );
+            ui.allocate_ui(size, |ui| {
+                b.chart.draw(
+                    ui,
+                    View::Swr,
+                    &b.points,
+                    &mut self.marker,
+                    (None, AMBER, Id::unique("comparison viewport")),
+                    settings,
+                );
+            });
         }
         let active = self.modified.as_ref().unwrap_or(b);
         let p = active.points[self.marker];

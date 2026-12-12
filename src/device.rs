@@ -61,15 +61,38 @@ pub(crate) fn fnv1a(data: &[u8]) -> u32 {
     })
 }
 
+// Other instrument operations can claim the port between panel refreshes.
+static PANEL_PORT: std::sync::Mutex<Option<(String, Usb, Instant)>> = std::sync::Mutex::new(None);
 pub struct Usb(Box<dyn serialport::SerialPort>, Duration);
 impl Usb {
     pub fn capture(&mut self) -> Result<image::RgbImage> {
-        self.read_lcd("capture")
+        match self.capture_codecs()? {
+            crate::screen_tiles::Codecs::Tiles => {
+                Ok(self.tile_capture(Default::default())?.0.image)
+            }
+            crate::screen_tiles::Codecs::LegacyFrame(image) => Ok(image),
+            crate::screen_tiles::Codecs::Legacy => {
+                self.lcd_request("capture", |r| crate::screenshot::read_frame(r))
+            }
+        }
+    }
+    pub fn capture_codecs(&mut self) -> Result<crate::screen_tiles::Codecs> {
+        self.lcd_request("capture codecs", crate::screen_tiles::codecs)
+    }
+    pub fn tile_capture(
+        &mut self,
+        base: crate::screen_tiles::Tiles,
+    ) -> Result<(crate::screen_tiles::Tiles, bool)> {
+        self.lcd_request(&format!("capture tiles {}", base.seq), |r| base.read(r))
     }
     pub fn panel_capture(&mut self) -> Result<image::RgbImage> {
-        self.read_lcd("capture frame")
+        self.lcd_request("capture frame", |r| crate::screenshot::read_frame(r))
     }
-    fn read_lcd(&mut self, command: &str) -> Result<image::RgbImage> {
+    fn lcd_request<T>(
+        &mut self,
+        command: &str,
+        decode: impl FnOnce(&mut dyn Read) -> Result<T>,
+    ) -> Result<T> {
         // A frame is binary and much larger than the text console response limit.
         struct Stream<'a>(&'a mut dyn serialport::SerialPort, Instant);
         impl Read for Stream<'_> {
@@ -92,7 +115,7 @@ impl Usb {
             }
         }
         self.0.write_all(format!("{command}\r").as_bytes())?;
-        crate::screenshot::read_frame(Stream(&mut *self.0, Instant::now() + self.1))
+        decode(&mut Stream(&mut *self.0, Instant::now() + self.1))
     }
 
     pub fn probe(port: &str) -> Result<Self> {
@@ -100,7 +123,20 @@ impl Usb {
         usb.1 = Duration::from_secs(2);
         Ok(usb)
     }
+    pub fn park_panel(self, port: String) {
+        *PANEL_PORT.lock().unwrap() = Some((port, self, Instant::now()));
+    }
+    pub fn expire_panel(port: &str, disconnected: bool) {
+        PANEL_PORT.lock().unwrap().take_if(|(name, _, since)| {
+            disconnected || name != port || since.elapsed() >= Duration::from_secs(5)
+        });
+    }
+    pub fn resume_panel(port: &str) -> Option<Self> {
+        let (name, usb, since) = PANEL_PORT.lock().unwrap().take()?;
+        (name == port && since.elapsed() < Duration::from_secs(5)).then_some(usb)
+    }
     pub fn open(port: &str) -> Result<Self> {
+        PANEL_PORT.lock().unwrap().take();
         let mut device = serialport::new(port, 115200)
             .timeout(Duration::from_millis(250))
             .open()

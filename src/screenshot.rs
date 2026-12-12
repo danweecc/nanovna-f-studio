@@ -51,18 +51,22 @@ pub(crate) fn read_frame(source: impl Read) -> Result<RgbImage> {
     let mut image = RgbImage::new(size.0, size.1);
     for (out, pair) in image.pixels_mut().zip(pixels.as_chunks::<2>().0) {
         let word = u16::from_le_bytes(*pair);
-        let (r, g, b) = (
-            (word >> 11) as u8,
-            ((word >> 5) & 63) as u8,
-            (word & 31) as u8,
-        );
-        *out = image::Rgb([
-            (r << 3) | (r >> 2),
-            (g << 2) | (g >> 4),
-            (b << 3) | (b >> 2),
-        ]);
+        *out = rgb565(word);
     }
     Ok(image)
+}
+
+pub(crate) fn rgb565(word: u16) -> image::Rgb<u8> {
+    let (r, g, b) = (
+        (word >> 11) as u8,
+        ((word >> 5) & 63) as u8,
+        (word & 31) as u8,
+    );
+    image::Rgb([
+        (r << 3) | (r >> 2),
+        (g << 2) | (g >> 4),
+        (b << 3) | (b >> 2),
+    ])
 }
 
 fn open(path: &Path) -> Result<RgbImage> {
@@ -82,9 +86,21 @@ fn save(path: &Path, image: &RgbImage) -> Result<()> {
         image.height(),
         image::ExtendedColorType::Rgb8,
     )?;
+    save_png_bytes(path, &bytes)
+}
+
+pub(crate) fn png_destination() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("PNG image", &["png"])
+        .set_file_name("NanoVNA-F.png")
+        .save_file()
+        .map(|path| path.with_extension("png"))
+}
+
+pub(crate) fn save_png_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut file =
         File::create_new(path).context("Choose a new PNG filename in a writable folder")?;
-    if let Err(e) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+    if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
         drop(file);
         let _ = std::fs::remove_file(path);
         return Err(e.into());
@@ -181,12 +197,8 @@ impl Screens {
                         .clicked();
                     if let Some((image, _)) = &self.preview {
                         if ui.button("Save PNG…").clicked()
-                            && let Some(path) = rfd::FileDialog::new()
-                                .add_filter("PNG image", &["png"])
-                                .set_file_name("NanoVNA-F.png")
-                                .save_file()
+                            && let Some(path) = png_destination()
                         {
-                            let path = path.with_extension("png");
                             self.message = match save(&path, image) {
                                 Ok(()) => format!("Saved {}", path.display()),
                                 Err(e) => format!("Save failed · {e:#}"),
