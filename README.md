@@ -20,6 +20,12 @@ This version includes the changes since 0.3.46. The desktop app and its built-in
 | [Offline viewing](#instrument-traces) | Choose **Files → Open saved trace** to open a local S1P or CSV file. Zoom, use markers and export the chart as a PNG. |
 | [HW3.2 clock](#hw32-clock) | Check the clock from Studio or a paired browser. Writable HW3.2 firmware supports manual synchronization with the computer’s local time. |
 
+### Screenshot guide
+
+[Save and load traces](#instrument-traces) · [On-screen markers](#on-screen-markers) · [Marker sets](#marker-sets) · [HW3.2 clock](#hw32-clock) · [Sweep range and step](#frequency-steps) · [VNA](#antenna-and-vna-workspaces) · [EFHW](#efhw-antenna-analyzer)
+
+The examples below use Studio 0.3.50 with sample measurements and simulated USB responses. The port, filenames and readings are examples.
+
 ## Installation
 
 Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna-f-studio/releases).
@@ -100,21 +106,45 @@ On writable firmware with screenshot support, hold the centre button for half a 
 
 ## Instrument traces
 
-Select **Instrument** and the USB port, then choose **Files → Instrument traces**. Refresh reads the device's free space and saved trace list. **Save instrument sweep** stores the most recent complete front-panel sweep on the NanoVNA-F. Studio's local sweep export remains separate. SWR and Smith traces use S11 Touchstone (.S1P). VNA traces use complex S21 CSV.
+Open **Files** in the top right. Choose **Instrument traces…** for files on the connected instrument or **Open saved trace…** for files already on your computer.
 
-Choose **Load into Studio** beside a saved trace to display it directly over USB. Studio validates the file before replacing the chart. No new sweep starts and the instrument's files, sweep range and calibration stay unchanged. The connected web view follows the loaded trace.
+![Files menu with Instrument traces, Save workspace PNG, Open saved trace and Export S11 Touchstone](docs/screenshots/files-menu.png)
 
-Studio sets its own range and point count to match the file, resets zoom and desktop calibration, and turns repeat off. Use SWR, Smith or S11 magnitude for a reflection trace, or S21 magnitude and phase for a transmission trace. **Run sweep** returns to live acquisition.
+### Save and load over USB
 
-Use **Files → Open saved trace** to inspect a Studio CSV, an instrument S21 CSV or a 50 Ω real/imaginary S1P file in Hz offline. **Files → Export S11 Touchstone** writes the displayed reflection data in 50 Ω real/imaginary format. The CSV export includes both measured channels when available.
+1. Select **Instrument** and the USB port. Choose **Files → Instrument traces…**. Use **Refresh** to check free space and reload the file list.
+2. To save the last complete **front-panel sweep** on the device, click **Save instrument sweep**. For a sweep made by Studio, use **Export CSV** on the main toolbar instead.
+3. To inspect an existing file, click **Load into Studio** on its row. Studio checks the file length and checksum before replacing the chart. No new sweep starts. The device files, sweep range and calibration stay unchanged.
 
-**Download** checks the file length and FNV-1a checksum before creating a new local file. Choose an unused destination. **Delete** requires confirmation and removes only the selected instrument file. Keep the instrument connected until the operation finishes. Commands can wait for an ongoing sweep.
+![Instrument traces window with Save instrument sweep and separate Load into Studio, Download and Delete buttons for each S1P or CSV file](docs/screenshots/instrument-traces.png)
+
+**Load into Studio** opens the trace directly. **Download…** saves a verified copy to a new filename on your computer. **Delete…** asks for confirmation before removing the selected device file.
+
+In this example, loading `TR0001.S1P` opens the [501-point chart with four markers](#on-screen-markers). The paired browser follows the chart. Studio adopts the file's range and point count, resets zoom and desktop calibration, and turns repeat off. Choose **Run sweep** to return to live acquisition.
+
+### Open a local trace
+
+Choose **Files → Open saved trace…** to inspect a file offline.
+
+| File | Available views |
+| --- | --- |
+| S11 Touchstone (`.S1P`, 50 Ω, frequencies in Hz, real and imaginary components) | SWR, Smith and S11 magnitude |
+| Instrument S21 CSV | S21 magnitude and phase |
+| Studio CSV | Views for the channels saved in the file |
+
+**Files → Export S11 Touchstone…** saves the displayed reflection data. **Save chart PNG…** saves the plot with axes and markers. **Files → Save workspace PNG…** includes the readouts and marker table as well.
 
 ## HW3.2 clock
 
 **Experimental support.** Studio has been tested against simulated HW3.2 responses. The firmware clock tests ran in an ARM emulator. Verification on a physical DeepVNA 101 is still pending.
 
 Click the USB connection badge to see the firmware target and the last clock reading. On writable HW3.2 firmware, choose **Sync now** to set the instrument to the Studio computer's local date and time. In a paired browser, use **Sweep controls → Device clock → Sync with Studio**. The computer running Studio supplies the time even if the browser is in another time zone.
+
+| Studio USB menu | Paired phone under **Controls** |
+| --- | --- |
+| ![Simulated DeepVNA 101 HW3.2 USB menu with Last RTC Unset, Studio local time and Sync now](docs/screenshots/hw32-clock.png) | ![Simulated mobile Sweep controls with Device clock expanded and Sync with Studio enabled](docs/screenshots/hw32-browser.png) |
+
+Both examples show an **Unset** clock. Choose either sync button once, then check for a **Verified** message and the updated clock reading.
 
 Sync is manual. Studio rechecks write access, sets the clock and reads it back to verify agreement within two seconds. The clock stores local calendar time without a time zone. Sync again after changing time zones or replacing the RTC battery. An unset clock can be initialized this way.
 
@@ -144,6 +174,10 @@ Choose **Antenna** for a single chart and impedance readout. Click the minimum S
 
 Choose **VNA** before running a sweep to request both channels. Choose a quantity independently above each graph. Each scale menu supports automatic or manual bounds. Click either plot to move both cursors or double-click to pin a shared marker. The workspace, plot choices and scales are remembered. **Demo → Run sweep** in VNA simulates a band-pass filter.
 
+![VNA demo showing S21 above S11 with the cursor at the filter peak and the 40 m band highlighted](docs/screenshots/vna-filter.png)
+
+In this demo, the cursor is at 7.100 MHz on both charts. Read the peak and bandwidth above the upper plot. Use the drop-down over either plot to change its measurement.
+
 The peak button moves both cursors to maximum sampled S21. The −3 dB edges use the nearest crossings on either side of that peak with linear interpolation in dB. Missing edges appear as dashes. Group delay uses adjacent S21 phase changes in nanoseconds, with one-sided estimates at the ends. Use close enough frequency spacing to keep the phase change below 180° per step. Phase and delay near transmission nulls can be noisy.
 
 **Capture reference** freezes one displayed sweep in memory before normalization. Repeat the sweep on the same frequency grid for amber overlays and cursor differences. To reuse a saved reference, open its Studio CSV, capture it and then load or measure the next sweep. Keep the same measurement plane and calibration. **Normalize S21** divides the complex transmission by that reference. It hides the transmission overlay and leaves reflection available for direct comparison. Missing or zero reference transmission produces a gap. Changing the grid disables normalization. CSV export in VNA uses the displayed complex values including any active normalization. In Antenna and EFHW views, **Save chart PNG…** saves the plot with its axes, traces and markers. **Files → Save workspace PNG…** includes the readouts and marker table. VNA and Wire comparison offer **Save workspace PNG…** in the toolbar.
@@ -168,16 +202,34 @@ Choose **Line · Linear** or **Line · Sinc** above the chart. Sinc uses a three
 
 Use **SWR scale** above the graph for automatic scaling, or choose **Linear** or **Log** and enter the lower and upper bounds. Presets cover 1–2, 1–3, 1–5, 1–10 and 1–20. The scale applies to the measurement, comparison and exported PNG. Marker readouts and CSV values retain their full range.
 
+### On-screen markers
+
+![Saved trace TR0001.S1P with M1 at the 7.076 MHz dip and three manual markers, each matched by colour to its table row](docs/screenshots/trace-markers.png)
+
+The filename above the chart confirms which trace is open. **M1** tracks the lowest SWR in this example, 1.15 at 7.076 MHz. **M2**, **M3** and **M4** stay at their manual frequencies. Use the matching colours to find each reading in the table, then click its **Tracking** drop-down to change how it follows the trace.
+
 The marker readout sits below the trace. Click **Markers** to expand or collapse the comparison table. It opens automatically with three or more markers when the window is tall enough.
 
 Open **Manage markers** in the Acquisition sidebar. Set **Count** from 0 to 8 and select **Dips**, **Peaks** or **Both**. Studio searches the full-resolution SWR trace after each completed sweep and calibration change. Slots without a qualifying local extremum show “waiting for a match”.
 
 Enter a frequency and choose **Add manual**, double-click a trace, or pin the cursor or lowest SWR. Click a marker’s tracking type in the readout below the chart or in **Manage markers** to choose **Manual**, **Auto dip**, **Auto peak** or **Dip or peak**. Selecting Manual holds its current frequency, or uses the cursor frequency if it has no match. Each marker keeps its number when changing type. Each marker has an **On** checkbox and a **Delete** button. Turning a marker off retains its settings. Hover over a plotted marker for frequency, SWR, impedance, S11 and available S21 values.
 
-Under **Marker sets**, enter a name and choose **Save set**. Select a saved name to load, replace or delete it. Sets store manual frequencies, automatic search settings and enabled states in Studio’s preferences. The paired web page edits the same markers under **Studio sweep → Manage markers**. Use **Instrument screen → Markers** for the instrument’s own marker bank.
+### Marker sets
 
-In **Manage markers → Marker sets**, choose device slot 1, 2 or 3. **Read and load slot** saves a new named Studio set and immediately loads its markers. To export, choose **Current markers** or a saved set under **Write source**, choose **Write to slot**, then confirm only if the slot is occupied. Studio verifies the saved slot by reading it back. Device presets support M1–M8 and one shared automatic search mode. Transfers require firmware supporting the `mset` command.
+**Save on the computer.** Open **Manage markers** and use **Marker sets** at the bottom of the window. Enter a new name such as `40 m antenna` and click **Save set**. Studio remembers manual frequencies, automatic searches and enabled states.
 
+![Manage markers with one automatic dip, three manual frequencies and the new name 40 m antenna beside Save set](docs/screenshots/manage-markers.png)
+
+**Recall a local set.** Choose its name under **Saved sets** and click **Load**. For an existing name, **Save set** changes to **Replace set**. **Delete set** removes the local copy.
+
+**Transfer a set over USB.** Use **Device marker sets** at the top of the same window. This requires firmware with the `mset` command.
+
+![Device marker sets with slot 2 selected and the saved 40 m antenna set chosen as the write source](docs/screenshots/marker-slot.png)
+
+- **Studio to instrument** — Select slot 1, 2 or 3. Choose **Current markers** or a saved set under **Write source**. In the example, **Write to slot 2** copies `40 m antenna` to the instrument. Confirm if the slot is occupied. Studio reads the slot back to verify the write.
+- **Instrument to Studio** — Select a slot and click **Read and load slot**. Studio saves a new named copy and immediately displays its markers.
+
+Device presets support M1–M8 and one shared automatic search mode. In a paired browser, **Studio sweep → Manage markers** edits Studio's markers. **Instrument screen → Markers** operates the device's own marker bank.
 
 ## Band highlights
 
@@ -189,9 +241,17 @@ Highlights appear on frequency plots and their PNG exports. Hover a sample to se
 
 Select **Frequency step** below Start and Stop to enter a spacing in Hz, kHz or MHz. The preview shows the point count and actual last frequency. Only complete steps are included. For instance, 1–30 MHz at 10 kHz gives 2,901 points. The minimum increment is 1 Hz. Switching units preserves the spacing. **Sweep points** includes both endpoints and reports the actual integer-Hz increments. Importing a device grid or opening a saved trace selects point-count mode.
 
+![Centre and span expanded with the 0.01 to 2700 MHz maximum range button, a 1 to 30 MHz sweep and 10 kHz frequency steps](docs/screenshots/sweep-range.png)
+
+The **Max range** button shows the limits reported by this example instrument. The fields above it still show the selected 1–30 MHz sweep. Click the button to use the full range.
+
 ## EFHW antenna analyzer
 
 Open **EFHW** and enter the wire length in metres. **Set 1–30 MHz · 10 kHz** configures an HF sweep. Choose **Run sweep** to acquire a trace. To analyze a saved reflection trace, open it first and then select **EFHW**. For the simulated wire, choose Demo and enter 20 m. Click a best SWR or dip frequency to inspect its sample on the SWR, Smith or S11 chart. The report covers the same bands as Wire comparison and marks partial coverage with an asterisk.
+
+![EFHW tuning guide with a simulated 20 m wire, a 7.1 MHz target, a temporary extension estimate and harmonic dips](docs/screenshots/efhw-tuning.png)
+
+For this simulated 20 m wire, the dip is at 7.120 MHz and the target is 7.100 MHz. The guide suggests testing a 5.6 cm extension. This estimate applies to the example trace only.
 
 **Tuning guide** defaults to the lowest band with a resolved dip. Select the band you want to tune and edit **Target**. Click the dip and target readouts to compare measured samples. **Adjust wire** reports a temporary extension or foldback at the far end and estimates where each measured dip will move. A foldback can have a different electrical effect from removing the same length. Use **Compare wire changes** to save the baseline first, then repeat the same sweep after a single change. Amber estimates are outside the study band.
 
