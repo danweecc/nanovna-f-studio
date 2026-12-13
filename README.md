@@ -18,7 +18,9 @@ Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **In
 
 ### Windows graphics and blank windows
 
-Studio 0.3.46 uses DirectX 12 by default on Windows. If an earlier version opened with a title bar and a blank window, install the latest version and try the regular **NanoVNA-F Studio** shortcut first.
+Studio 0.3.46 switched the Windows default to **DirectX 12** to work around an OpenGL compatibility problem observed with **AMD Radeon driver 26.11.2** on a Radeon 890M running Windows 11. Studio 0.3.45 showed a title bar and a blank white window. On the same PC, 0.3.46 displayed the controls and chart normally with DirectX 12. Selecting OpenGL reproduced the blank window.
+
+If you encounter this issue, install version 0.3.46 or later and use the regular **NanoVNA-F Studio** shortcut. On the affected configuration, choose **Software graphics** if you need a fallback.
 
 If the window is still blank, close Studio and try one of the other Start menu shortcuts.
 
