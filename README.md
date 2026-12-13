@@ -16,6 +16,19 @@ Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna
 
 Choose **Demo** and **Run sweep** to explore a simulated antenna, or choose **Instrument**, select the USB serial port and enter a sweep range. The `--demo` launch option immediately runs the simulated sweep.
 
+### Windows graphics and blank windows
+
+Studio 0.3.46 uses DirectX 12 by default on Windows. If an earlier version opened with a title bar and a blank window, install the latest version and try the regular **NanoVNA-F Studio** shortcut first.
+
+If the window is still blank, close Studio and try one of the other Start menu shortcuts.
+
+| Shortcut | Command-line option | Renderer |
+| --- | --- | --- |
+| NanoVNA-F Studio (Software graphics) | `--software` | DirectX 12 using the CPU |
+| NanoVNA-F Studio (OpenGL) | `--opengl` | The renderer used in 0.3.45 |
+
+Studio retries with OpenGL if the default renderer reports a wgpu startup error. A blank window can occur without a reported error, so the manual shortcuts remain available. To check which renderer started, open `%LOCALAPPDATA%\NanoVNA-F Studio\startup.log` before starting Studio again. Each normal launch replaces the log. Review its contents before sharing it.
+
 ## Remote web control
 
 Leave the analyzer connected to Studio by USB and take your phone out to the antenna. You can start a repeating sweep, make an adjustment and watch the minimum SWR move on the next trace. A second computer can open the same page in a desktop browser. Studio serves the page while sharing is enabled, so there is no separate web app to install.

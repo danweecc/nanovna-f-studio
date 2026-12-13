@@ -1,6 +1,6 @@
 [package]
 name = "nanovna-desktop"
-version = "0.3.45"
+version = "0.3.46"
 edition = "2024"
 
 [dependencies]
@@ -16,3 +16,7 @@ serde_json = "1.0.157"
 getrandom = "0.4"
 qrcode = { version = "0.15.0", default-features = false }
 base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "=0.37.0", default-features = false, features = ["wgpu_no_default_features"] }
+wgpu = { version = "30", default-features = false, features = ["dx12", "wgsl"] }

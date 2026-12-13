@@ -17,3 +17,5 @@ UninstallDisplayIcon={app}\NanoVNA-F-Studio.exe
 Source: "{#StudioBinary}"; DestDir: "{app}"; DestName: "NanoVNA-F-Studio.exe"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\NanoVNA-F Studio"; Filename: "{app}\NanoVNA-F-Studio.exe"
+Name: "{userprograms}\NanoVNA-F Studio (Software graphics)"; Filename: "{app}\NanoVNA-F-Studio.exe"; Parameters: "--software"
+Name: "{userprograms}\NanoVNA-F Studio (OpenGL)"; Filename: "{app}\NanoVNA-F-Studio.exe"; Parameters: "--opengl"

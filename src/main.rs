@@ -18,6 +18,8 @@ mod settings;
 mod spacing;
 mod trace_file;
 mod vna;
+#[cfg(windows)]
+mod windows_startup;
 use anyhow::{Result, bail, ensure};
 use chart::{Chart, GREEN, TRACE_YELLOW, View};
 use device::{Link, Point, Usb};
@@ -38,16 +40,21 @@ use std::{
 const STUDIO_TITLE: &str = concat!("NanoVNA-F Studio ", env!("CARGO_PKG_VERSION"));
 
 fn main() -> eframe::Result {
-    eframe::run_native(
+    let options = eframe::NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_title(STUDIO_TITLE)
+            .with_inner_size([1160., 740.])
+            .with_min_inner_size([820., 550.]),
+        ..Default::default()
+    };
+    #[cfg(windows)]
+    let options = windows_startup::configure(options);
+    let result = eframe::run_native(
         "NanoVNA-F Studio",
-        eframe::NativeOptions {
-            viewport: ViewportBuilder::default()
-                .with_title(STUDIO_TITLE)
-                .with_inner_size([1160., 740.])
-                .with_min_inner_size([820., 550.]),
-            ..Default::default()
-        },
+        options,
         Box::new(|cc| {
+            #[cfg(windows)]
+            windows_startup::initialized(cc);
             cc.egui_ctx.set_theme(Theme::Dark);
             cc.egui_ctx.global_style_mut(|style| {
                 style.visuals.panel_fill = Color32::from_rgb(24, 31, 38);
@@ -84,7 +91,12 @@ fn main() -> eframe::Result {
             }
             Ok(Box::new(app))
         }),
-    )
+    );
+    #[cfg(windows)]
+    if let Err(err) = &result {
+        windows_startup::failed(err);
+    }
+    result
 }
 
 struct SweepResult {
@@ -918,6 +930,8 @@ impl eframe::App for Studio {
         self.web_requests(ctx);
     }
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        windows_startup::first_ui();
         if self.job.is_some() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.stop_sweep();
         }
