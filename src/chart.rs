@@ -106,6 +106,7 @@ pub struct ProbeReading {
     reflection: String,
     impedance: String,
     transmission: Option<String>,
+    has_reflection: bool,
 }
 
 impl ProbeReading {
@@ -117,6 +118,7 @@ impl ProbeReading {
             swr: format!("SWR {:>9}", compact_swr(p)),
             reflection: format!("S11 {:>7.2} dB", View::S11.value(p)),
             impedance: format!("Z {:>8.2} {:+8.2}j Ω", z.re, z.im),
+            has_reflection: p.s11.is_finite(),
             transmission: p.s21.is_finite().then(|| {
                 format!(
                     "S21 {:>7.2} dB  {:>6.1}°",
@@ -136,6 +138,9 @@ impl ProbeReading {
         let mut line = self.location.clone();
         let mut fitted = None;
         let metrics = match view {
+            View::S21 | View::Phase if !self.has_reflection => {
+                [self.transmission.as_deref(), None, None, None]
+            }
             View::S21 | View::Phase => [
                 self.transmission.as_deref(),
                 Some(self.swr.as_str()),
@@ -943,7 +948,11 @@ impl Chart {
                     }
                     ui.style_mut().override_font_id =
                         Some(TextStyle::Monospace.resolve(ui.style()));
-                    if view == View::Swr {
+                    if !reading.has_reflection {
+                        if let Some(s21) = &reading.transmission {
+                            ui.colored_label(ink, s21);
+                        }
+                    } else if view == View::Swr {
                         ui.colored_label(ink, &reading.swr);
                     } else {
                         ui.colored_label(

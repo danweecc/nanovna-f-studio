@@ -6,6 +6,7 @@ try {
   else key = sessionStorage.getItem("studio-key");
 } catch {}
 if (location.hash) history.replaceState(null, "", location.pathname);
+let fileEpoch=0;
 let rows = [], revision = -1, online = false, pending = false, gridEdited = false, repeatEdited = false, state;
 async function api(path, method = "GET", settings) {
   const headers = {Authorization: "Bearer " + (key || "")};
@@ -22,6 +23,7 @@ async function api(path, method = "GET", settings) {
 function controls() {
   const idle = online && !pending && state && !state.busy && !state.running;
   el("fields").disabled = !idle;
+  el("syncClock").disabled=!(idle && state.clock?.writable && state.clock.ready && !state.clock.syncing);
   el("pinTools").disabled=!online || pending;
   for(const id of ["pinMove","pinRemove","pinClear","pinToggle","pinType"])el(id).disabled=!el("pinId").value;
   el("run").disabled = !(idle && state.ready);
@@ -305,7 +307,20 @@ function refresh(){
 async function readState(){
   try{
     const s=await api("state");state=s;online=true;el("link").textContent="Studio online";el("pairBox").hidden=true;
-    el("panelUsb").textContent=el("source").textContent=s.source==="Demo"?"Demo source":"USB · "+s.usb+(s.port?" · "+s.port:"");
+    const clock=s.clock;
+    const identity=s.model || "USB";
+    el("panelUsb").textContent=el("source").textContent=s.source==="Demo"?"Demo source":identity+" \u00b7 "+s.usb+(s.port?" \u00b7 "+s.port:"");
+    el("clockPanel").hidden=!clock?.readable;
+    if(clock?.readable){
+      el("rtcReading").textContent="Last read \u00b7 "+clock.value;
+      el("syncClock").hidden=!clock.writable;
+      el("clockResult").textContent=clock.writable?(clock.message || "Uses the Studio computer's local time."):"Read only";
+    }
+    for(const id of ["start","stop","pinMHz"]){
+      el(id).min=s.minHz/1e6;
+      el(id).max=s.maxHz/1e6;
+    }
+    el("maxRange").textContent="Max range "+s.minHz/1e6+"–"+s.maxHz/1e6+" MHz";
     if(!gridEdited){
       for(const id of ["start","stop","count"])el(id).value=s[id];
       if(!spanEdited) syncSpan();
@@ -322,7 +337,23 @@ async function readState(){
     el("progress").hidden=!s.running;
     if(s.running){el("progress").max=s.total;el("progress").value=s.done;}
     if(el("physical").hidden && revision!==s.revision){
-      const data=await api("trace");rows=data.rows;revision=data.revision;draw();
+      const data=await api("trace");
+      rows=data.rows;revision=data.revision;
+      if(fileEpoch!==data.fileEpoch){
+        fileEpoch=data.fileEpoch;
+        xView=yView=null;
+      }
+      const metric=el("metric");
+      for(const option of metric.options){
+        option.disabled=option.value==="3" ? data.s11Only : data.s21Only;
+      }
+      if((data.s21Only && metric.value!=="3") || (data.s11Only && metric.value==="3")){
+        metric.value=data.s21Only?"3":"1";
+        yView=null;
+        scaleControls();
+        renderReadings(s.pins || []);
+      }
+      draw();
     } else if(el("physical").hidden && !rows.length)draw();
     el("trace").textContent=s.samples ? s.traceSource+" · "+s.samples+" points"+(s.samples>rows.length?" · "+rows.length+" displayed":"") : "No completed sweep";
   }catch(e){online=false;const pairing=e.status===401;
@@ -392,7 +423,10 @@ function chartLayout(){
     const line=el("lineMode");
     if(wideToolbar.matches && line.parentNode!==bar)bar.insertBefore(line,el("metric"));
     if(!wideToolbar.matches && line.parentNode===bar)drawer.insertBefore(line,el("customRange"));
-    el("chartSource").textContent=online ? el("source").textContent : "Offline";
+    const summary=el("chartSource");
+    summary.title=online ? el("source").textContent : "Offline";
+    summary.textContent=online && state?.model && state.clock?.target?.startsWith("HW")
+      ? state.clock.target+" \u00b7 "+state.usb : summary.title;
     el("chartStatus").textContent=el("status").textContent;
     el("range").hidden=el("metric").value!=="1";
     el("customRange").hidden=el("range").hidden || scale.range!=="custom";
@@ -437,13 +471,14 @@ async function command(name){
   try{
     const grid=gridEdited?gridInput():null;
     await api(name,"POST",name==="start"?{grid,repeat:el("repeat").checked}:undefined);
-    gridEdited=false;repeatEdited=false;
+    if(name!=="clock/sync"){gridEdited=false;repeatEdited=false;}
   }catch(e){el("error").textContent=e.message;}
   await refresh();pending=false;controls();
 }
 for(const id of ["start","stop","count","step"])el(id).oninput=()=>{gridEdited=true;};
 el("repeat").onchange=()=>{repeatEdited=true;};
 el("form").onsubmit=e=>{e.preventDefault();if(!el("run").disabled)command("start");};
+el("syncClock").onclick=()=>command("clock/sync");
 el("stopBtn").onclick=()=>command("stop");
 el("metric").onchange=()=>{renderReadings(state?.pins || []);yView=null;scaleControls();draw();};new ResizeObserver(draw).observe(el("plot"));
 
@@ -467,7 +502,7 @@ function gridInput(){
           step_hz:el("density").value==="step"?el("step").valueAsNumber:null};
 }
 el("density").onchange=()=>{gridEdited=true;densityControls();};
-el("maxRange").onclick=()=>{el("start").value="0.05";el("stop").value="1000";gridEdited=true;};
+el("maxRange").onclick=()=>{el("start").value=state.minHz/1e6;el("stop").value=state.maxHz/1e6;gridEdited=true;};
 el("applyGrid").onclick=async()=>{
   if(!el("form").reportValidity())return;
   try{await api("grid","POST",gridInput());gridEdited=false;el("error").textContent="";await refresh();}
@@ -580,7 +615,7 @@ async function editPin(op){
   if(op==="remove" || op==="move")data.id=Number(el("pinId").value);
   if(op==="add" || op==="move"){
     data.hz=Math.round(el("pinMHz").valueAsNumber*1e6);
-    if(!(data.hz>=50000 && data.hz<=1e9)){el("pinError").textContent="Enter a frequency between 0.05 and 1000 MHz.";return;}
+    if(!(data.hz>=state.minHz && data.hz<=state.maxHz)){el("pinError").textContent="Enter a frequency within "+el("pinMHz").min+" to "+el("pinMHz").max+" MHz.";return;}
   }
   if(op==="clear" && !confirm("Remove all Studio markers?"))return;
   try{await api("marker","POST",data);el("pinError").textContent="";await refresh();}
@@ -599,7 +634,7 @@ for(const id of ["start","stop"])el(id).addEventListener("input",()=>{spanEdited
 el("setSpan").onclick=()=>{
   const c=el("centre").valueAsNumber,d=el("span").valueAsNumber;
   const a=Math.round((c-d/2)*1e6),b=Math.round((c+d/2)*1e6);
-  if(!(a>=50000 && b<=1e9 && a<b)){el("error").textContent="Choose a range within 0.05–1000 MHz.";return;}
+  if(!(a>=state.minHz && b<=state.maxHz && a<b)){el("error").textContent="Choose a range within "+el("start").min+" to "+el("stop").max+" MHz.";return;}
   el("start").value=a/1e6;el("stop").value=b/1e6;gridEdited=true;spanEdited=false;el("error").textContent="";
 };
 el("maxRange").addEventListener("click",()=>{spanEdited=false;syncSpan();});

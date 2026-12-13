@@ -12,6 +12,7 @@ mod instrument_cal;
 mod instrument_files;
 mod markers;
 mod remote;
+mod rtc;
 mod screen_tiles;
 mod screenshot;
 mod settings;
@@ -157,6 +158,7 @@ struct Studio {
     comparing: bool,
     wire_length: String,
     sequence: u64,
+    file_epoch: u64,
     calibration_revision: u64,
     ports: Vec<String>,
     port: String,
@@ -209,6 +211,7 @@ impl Studio {
             comparing: false,
             wire_length: String::new(),
             sequence: 0,
+            file_epoch: 0,
             calibration_revision: 0,
             ports: vec![],
             port: String::new(),
@@ -236,7 +239,9 @@ impl Studio {
         }
     }
     fn usb_activity(&self) -> Option<&'static str> {
-        if self.marker_manager.transfer.is_some() {
+        if self.usb.syncing() {
+            Some("Syncing clock")
+        } else if self.marker_manager.transfer.is_some() {
             Some("Marker set transfer")
         } else if self.screens.busy() {
             Some("Capturing LCD")
@@ -260,13 +265,22 @@ impl Studio {
             None
         }
     }
+    fn limits(&self) -> device::Limits {
+        if self.demo {
+            device::Limits::LEGACY
+        } else {
+            self.usb.limits(&self.port)
+        }
+    }
     fn hf_sweep(&mut self) {
         self.start = "1".into();
         self.stop = "30".into();
         self.spacing = spacing::Spacing::ten_khz();
     }
     fn launch(&mut self, ctx: Context) -> Result<()> {
-        let g = self.spacing.grid(&self.start, &self.stop, &self.count)?;
+        let g = self
+            .spacing
+            .grid(&self.start, &self.stop, &self.count, self.limits())?;
         let demo = self.demo;
         let vna_demo = self.vna.options.active;
         let demo_length = if demo && (self.comparing || self.efhw.active) {
@@ -420,6 +434,37 @@ impl Studio {
         self.status = "Acquiring sweep".into();
         Ok(())
     }
+    fn open_trace(&mut self, name: &str, points: Vec<Point>) {
+        // Saved samples already include any correction applied at acquisition.
+        self.cal = Default::default();
+        self.correction = None;
+        self.panel.clear();
+        self.calibration_revision += 1;
+        self.sequence += 1;
+        self.file_epoch += 1;
+        self.acquired_demo_length = None;
+        self.source = format!("File · {name}");
+        self.start = format!("{:.6}", points[0].hz as f64 / 1e6);
+        self.stop = format!("{:.6}", points.last().unwrap().hz as f64 / 1e6);
+        self.count = points.len().to_string();
+        self.spacing.fixed = false;
+        self.vna.options.active = false;
+        self.efhw.active = false;
+        self.comparing = false;
+        self.repeat = false;
+        self.view = if !points[0].s11.is_finite() {
+            View::S21
+        } else if !points[0].s21.is_finite() || !matches!(self.view, View::Phase | View::S21) {
+            View::Swr
+        } else {
+            self.view
+        };
+        self.raw = Arc::new(points);
+        self.marker = 0;
+        self.rebuild();
+        self.status = format!("Viewing {name} · {} points", self.data.len());
+    }
+
     fn rebuild(&mut self) {
         self.remote.changed();
         self.data = if self.cal.enabled {
@@ -454,9 +499,13 @@ impl Studio {
                     };
                     if ui
                         .add_enabled(
-                            self.raw
-                                .first()
-                                .is_some_and(|p| i != 3 || p.s21.is_finite()),
+                            self.raw.first().is_some_and(|p| {
+                                if i == 3 {
+                                    p.s21.is_finite()
+                                } else {
+                                    p.s11.is_finite()
+                                }
+                            }),
                             Button::new(label),
                         )
                         .clicked()
@@ -485,12 +534,20 @@ impl Studio {
     }
     fn export(&self, path: &Path) -> Result<()> {
         let mut w = BufWriter::new(std::fs::File::create(path)?);
-        writeln!(w, "frequency_hz,s11_real,s11_imag,s21_real,s21_imag")?;
         let points = if self.vna.options.active {
             self.vna.points(&self.data)
         } else {
             &self.data
         };
+        if points.first().is_some_and(|p| !p.s11.is_finite()) {
+            writeln!(w, "Hz,S21_real,S21_imag")?;
+            for p in points {
+                writeln!(w, "{},{},{}", p.hz, p.s21.re, p.s21.im)?;
+            }
+            w.flush()?;
+            return Ok(());
+        }
+        writeln!(w, "frequency_hz,s11_real,s11_imag,s21_real,s21_imag")?;
         for p in points {
             if p.s21.re.is_nan() && p.s21.im.is_nan() {
                 writeln!(w, "{},{},{},,", p.hz, p.s11.re, p.s11.im)?;
@@ -704,6 +761,7 @@ impl Studio {
             cols[1].label("Stop · MHz");
             cols[1].text_edit_singleline(&mut self.stop);
         });
+        let limits = self.limits();
         ui.collapsing("Centre and span", |ui| {
             if let (Ok(start), Ok(stop)) = (self.start.parse::<f64>(), self.stop.parse::<f64>()) {
                 let mut centre = (start + stop) * 0.5;
@@ -730,20 +788,23 @@ impl Studio {
                     if c || w {
                         let lo = centre - span / 2.;
                         let hi = centre + span / 2.;
-                        if lo >= 0.05 && hi <= 1000. && span >= 0.000001 {
+                        if limits.mhz().contains(&lo)
+                            && limits.mhz().contains(&hi)
+                            && span >= 0.000001
+                        {
                             self.start = format!("{lo:.6}");
                             self.stop = format!("{hi:.6}");
                         }
                     }
                 });
             }
-            if ui.button("Max range · 0.05–1000 MHz").clicked() {
-                self.start = "0.05".into();
-                self.stop = "1000".into();
+            if ui.button(format!("Max range · {limits}")).clicked() {
+                self.start = limits.mhz().start().to_string();
+                self.stop = limits.mhz().end().to_string();
             }
         });
         self.spacing
-            .controls(ui, &self.start, &self.stop, &mut self.count);
+            .controls(ui, &self.start, &self.stop, &mut self.count, limits);
     }
     fn stop_sweep(&mut self) {
         if let Some(job) = &self.job {
@@ -937,13 +998,16 @@ impl eframe::App for Studio {
         }
         self.panel_window(ui.ctx());
         self.marker_window(ui.ctx());
-        self.files.show(
+        if let Some((name, points)) = self.files.show(
             ui.ctx(),
             self.port.trim(),
             !self.demo && self.job.is_none() && self.import_job.is_none() && !self.screens.busy(),
             self.usb.access.clone(),
-        );
-        let can_capture = !self.demo
+        ) {
+            self.open_trace(&name, points);
+        }
+        let can_capture = !self.usb.syncing()
+            && !self.demo
             && !self.port.trim().is_empty()
             && self.job.is_none()
             && self.import_job.is_none()
@@ -997,53 +1061,25 @@ impl eframe::App for Studio {
                         ui.separator();
                         if ui
                             .add_enabled(
-                                self.job.is_none() && self.import_job.is_none(),
-                                Button::new("Open sweep CSV…"),
+                                activity.is_none(),
+                                Button::new("Open saved trace…"),
                             )
                             .clicked()
                         {
                             ui.close();
                             if let Some(path) = rfd::FileDialog::new()
-                                .add_filter("Sweep CSV", &["csv"])
+                                .add_filter("Studio or instrument traces", &["csv","s1p","CSV","S1P"])
                                 .pick_file()
                             {
-                                match trace_file::load_csv(&path) {
-                                    Ok(points) => {
-                                        self.cal = Default::default();
-                                        self.correction = None;
-                                        self.panel.clear();
-                                        self.calibration_revision += 1;
-                                        self.sequence += 1;
-                                        self.acquired_demo_length = None;
-                                        self.source = format!(
-                                            "File · {}",
-                                            path.file_name().unwrap_or_default().to_string_lossy()
-                                        );
-                                        self.start = format!("{:.6}", points[0].hz as f64 / 1e6);
-                                        self.stop = format!(
-                                            "{:.6}",
-                                            points.last().unwrap().hz as f64 / 1e6
-                                        );
-                                        self.count = points.len().to_string();
-                                        self.spacing.fixed = false;
-                                        if !points[0].s21.is_finite()
-                                            && matches!(self.view, View::S21 | View::Phase)
-                                        {
-                                            self.view = View::Swr;
-                                        }
-                                        self.raw = Arc::new(points);
-                                        self.marker = 0;
-                                        self.comparing = false;
-                                        self.rebuild();
-                                        self.status = format!("Opened {}", path.display());
-                                    }
+                                match trace_file::load(&path) {
+                                    Ok(points) => self.open_trace(&path.file_name().unwrap_or_default().to_string_lossy(),points),
                                     Err(e) => self.status = format!("Open failed · {e:#}"),
                                 }
                             }
                         }
                         if ui
                             .add_enabled(
-                                !self.data.is_empty(),
+                                self.data.first().is_some_and(|p|p.s11.is_finite()),
                                 Button::new("Export S11 Touchstone…"),
                             )
                             .clicked()
@@ -1105,8 +1141,10 @@ impl eframe::App for Studio {
             .default_size(270.)
             .resizable(true)
             .show(ui, |ui| {
-                let controls_enabled =
-                    self.import_job.is_none() && !self.files.busy() && !self.screens.busy();
+                let controls_enabled = self.import_job.is_none()
+                    && !self.files.busy()
+                    && !self.screens.busy()
+                    && !self.usb.syncing();
                 let scroll_height = (ui.available_height() - 92.).max(0.);
                 ScrollArea::vertical()
                     .max_height(scroll_height)
@@ -1160,10 +1198,12 @@ impl eframe::App for Studio {
                     self.efhw.active = false;
                     self.vna.options.active = true;
                 }
-                if ui
-                    .selectable_label(self.efhw.active, "EFHW")
-                    .on_hover_text("End-fed half-wave antenna analyzer")
-                    .clicked()
+                let transmission_only = self.data.first().is_some_and(|p| !p.s11.is_finite());
+                if !transmission_only
+                    && ui
+                        .selectable_label(self.efhw.active, "EFHW")
+                        .on_hover_text("End-fed half-wave antenna analyzer")
+                        .clicked()
                 {
                     self.efhw.active = true;
                     self.comparing = false;
@@ -1174,9 +1214,10 @@ impl eframe::App for Studio {
                     self.view = View::Swr;
                     self.update_chart();
                 }
-                if ui
-                    .selectable_label(self.comparing, "Wire comparison")
-                    .clicked()
+                if !transmission_only
+                    && ui
+                        .selectable_label(self.comparing, "Wire comparison")
+                        .clicked()
                 {
                     self.efhw.active = false;
                     self.comparing = true;
@@ -1185,6 +1226,9 @@ impl eframe::App for Studio {
                 ui.separator();
                 if !self.vna.options.active && !self.comparing {
                     for view in View::ALL {
+                        if transmission_only && !matches!(view, View::S21 | View::Phase) {
+                            continue;
+                        }
                         if self.efhw.active && matches!(view, View::S21 | View::Phase) {
                             continue;
                         }
@@ -1307,7 +1351,13 @@ impl eframe::App for Studio {
                                 .color(ink),
                         );
                         let mut last = ui.label(
-                            RichText::new(if self.view == View::Swr {
+                            RichText::new(if !p.s11.is_finite() {
+                                format!(
+                                    "S21 {:>7.2} dB  {:>6.1}°",
+                                    View::S21.value(p),
+                                    View::Phase.value(p)
+                                )
+                            } else if self.view == View::Swr {
                                 format!("SWR {:>9}", chart::compact_swr(p))
                             } else {
                                 format!(
@@ -1320,7 +1370,7 @@ impl eframe::App for Studio {
                             .monospace()
                             .color(ink),
                         );
-                        if self.view != View::Swr && p.s21.is_finite() {
+                        if self.view != View::Swr && p.s11.is_finite() && p.s21.is_finite() {
                             last = ui.label(
                                 RichText::new(format!(
                                     "S21 {:>7.2} dB  {:>6.1}°",
@@ -1348,7 +1398,7 @@ impl eframe::App for Studio {
                         if self.data.is_empty() {
                             self.chart.frequency_range = self
                                 .spacing
-                                .grid(&self.start, &self.stop, &self.count)
+                                .grid(&self.start, &self.stop, &self.count, self.limits())
                                 .ok()
                                 .map(|g| (g.start, g.stop));
                         }
@@ -1360,7 +1410,7 @@ impl eframe::App for Studio {
                             (
                                 self.panel_chart.as_ref(),
                                 TRACE_YELLOW,
-                                Id::unique("measurement viewport"),
+                                Id::unique("measurement viewport").with(self.file_epoch),
                             ),
                             &mut self.display,
                         )

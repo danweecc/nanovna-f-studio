@@ -70,6 +70,7 @@ enum MarkerEdit {
     Minimum,
 }
 enum Action {
+    SyncClock,
     Panel(crate::front_panel::Input),
     Image,
     Marker(MarkerEdit),
@@ -169,6 +170,7 @@ fn handle(req: Request, auth: &str, queue: &mpsc::SyncSender<Message>, ctx: &egu
         }
         (&Method::Get, "/api/state") => Action::State,
         (&Method::Get, "/api/trace") => Action::Trace,
+        (&Method::Post, "/api/clock/sync") => Action::SyncClock,
         (&Method::Post, "/api/stop") => Action::Stop,
         (&Method::Post, path @ ("/api/marker" | "/api/grid")) => {
             let payload = req
@@ -383,7 +385,7 @@ impl Studio {
             .step_hz
             .map(crate::spacing::Spacing::in_hz)
             .unwrap_or_default();
-        let grid = spacing.grid(&g.start, &g.stop, &g.count)?;
+        let grid = spacing.grid(&g.start, &g.stop, &g.count, self.limits())?;
         self.spacing = spacing;
         self.start = g.start;
         self.stop = g.stop;
@@ -391,7 +393,7 @@ impl Studio {
         Ok(())
     }
     fn web_marker(&mut self, edit: MarkerEdit) -> Result<Value> {
-        let valid = |hz: u32| (50_000..=1_000_000_000).contains(&hz);
+        let limits = self.limits();
         match edit {
             MarkerEdit::Visibility { visible } => {
                 self.display.hide_markers = !visible;
@@ -428,11 +430,11 @@ impl Studio {
                 );
             }
             MarkerEdit::Add { hz } => {
-                ensure!(valid(hz), "Choose 0.05–1000 MHz");
+                ensure!(limits.contains(hz), "Choose within {limits}");
                 self.display.pin(hz);
             }
             MarkerEdit::Move { id, hz } => {
-                ensure!(valid(hz), "Choose 0.05–1000 MHz");
+                ensure!(limits.contains(hz), "Choose within {limits}");
                 let pin = self
                     .display
                     .pins
@@ -470,10 +472,20 @@ impl Studio {
                 continue;
             }
             let busy = self.closing
+                || self.usb.syncing()
                 || self.import_job.is_some()
                 || self.screens.busy()
                 || self.files.busy();
             let result: Result<Value> = match msg.action {
+                Action::SyncClock => (|| {
+                    ensure!(
+                        !busy && !self.demo && self.usb_activity().is_none(),
+                        "Wait for an idle instrument"
+                    );
+                    self.usb.sync_clock()?;
+                    ctx.request_repaint();
+                    Ok(json!({}))
+                })(),
                 Action::Panel(input) => self.operate_panel(input).map(|()| json!({})),
                 Action::Image => Ok(json!({"frame":self.front.version,"image":self.front.png})),
                 Action::Marker(edit) => self.web_marker(edit),
@@ -491,9 +503,13 @@ impl Studio {
                         let sample=crate::settings::nearest(&self.data,pin.hz).map(|i|{let p=self.data[i];[p.hz as f64,View::Swr.value(p),View::S11.value(p),View::S21.value(p)]});
                         json!({"id":pin.id,"hz":pin.hz,"automatic":pin.automatic,"search":pin.automatic.then(||pin.search.unwrap_or(self.display.search)),"peak":pin.peak,"enabled":!pin.disabled,"color":format!("#{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()),"sample":sample})
                     }).collect();
-                    let grid = self.spacing.grid(&self.start, &self.stop, &self.count).ok();
+                    let limits = self.limits();
+                    let grid = self
+                        .spacing
+                        .grid(&self.start, &self.stop, &self.count, limits)
+                        .ok();
                     Ok(
-                        json!({"status":self.status,"running":self.job.is_some(),"busy":busy,
+                        json!({"model":self.usb.model(),"clock":self.usb.clock_state(),"minHz":limits.min,"maxHz":limits.max,"status":self.status,"running":self.job.is_some(),"busy":busy,
                             "ready":self.demo || !self.port.trim().is_empty(),"repeat":self.repeat,
                             "done":self.job.as_ref().map(|j|j.done.load(Ordering::Relaxed)),
                             "total":self.job.as_ref().map(|j|j.total),"source":if self.demo{"Demo"}else{"Instrument"},
@@ -518,7 +534,10 @@ impl Studio {
                             ]
                         })
                         .collect();
-                    Ok(json!({"revision":self.remote.revision,"rows":rows}))
+                    Ok(json!({"revision":self.remote.revision,"rows":rows,
+                        "fileEpoch":self.file_epoch,
+                        "s21Only": self.data.first().is_some_and(|p|!p.s11.is_finite()),
+                        "s11Only": self.data.first().is_some_and(|p|!p.s21.is_finite())}))
                 }
                 Action::Stop => {
                     self.stop_sweep();
@@ -593,6 +612,8 @@ mod tests {
         let paired = call(&mut app, "POST", "/api/pair", "", &pin);
         assert!(paired.starts_with("HTTP/1.1 200") && paired.contains(&token));
         assert!(call(&mut app, "POST", "/api/start", "wrong", "{}").starts_with("HTTP/1.1 401"));
+        assert!(call(&mut app, "POST", "/api/clock/sync", "wrong", "").starts_with("HTTP/1.1 401"));
+        assert!(call(&mut app, "POST", "/api/clock/sync", &token, "").starts_with("HTTP/1.1 409"));
         let options = r#"{"grid":{"start":"7","stop":"7.3","count":"101"},"repeat":true}"#;
         assert!(call(&mut app, "POST", "/api/start", &token, options).starts_with("HTTP/1.1 200"));
         assert!(app.job.is_some() && app.repeat);

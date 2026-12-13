@@ -19,11 +19,44 @@ pub struct Grid {
     pub count: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub min: u32,
+    pub max: u32,
+}
+impl Limits {
+    pub const LEGACY: Self = Self {
+        min: 50_000,
+        max: 1_000_000_000,
+    };
+    pub fn query(c: &mut dyn Console) -> Option<Self> {
+        let reply = c.command("hostscan limits").ok()?;
+        let mut words = reply.split_ascii_whitespace();
+        if words.next() != Some("limits") || words.next() != Some("1") {
+            return None;
+        }
+        let min = words.next()?.parse::<u32>().ok()?;
+        let max = words.next()?.parse::<u32>().ok()?;
+        (words.next().is_none() && min > 0 && min < max).then_some(Self { min, max })
+    }
+    pub fn contains(self, hz: u32) -> bool {
+        (self.min..=self.max).contains(&hz)
+    }
+    pub fn mhz(self) -> std::ops::RangeInclusive<f64> {
+        self.min as f64 / 1e6..=self.max as f64 / 1e6
+    }
+}
+impl std::fmt::Display for Limits {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}\u{2013}{} MHz", self.mhz().start(), self.mhz().end())
+    }
+}
+
 impl Grid {
     pub fn validate(self) -> Result<Self> {
         ensure!(
-            self.start >= 50_000 && self.stop <= 1_000_000_000 && self.start < self.stop,
-            "Choose an increasing range between 0.05 and 1000 MHz"
+            self.start > 0 && self.start < self.stop,
+            "Choose a positive increasing frequency range"
         );
         ensure!(
             (2..=(self.stop - self.start) as usize + 1).contains(&self.count),
@@ -151,6 +184,12 @@ impl Console for Usb {
     fn command(&mut self, command: &str) -> Result<String> {
         self.0.write_all(format!("{command}\r").as_bytes())?;
         let deadline = Instant::now() + self.1;
+        // fs get hex-encodes the file, with CRLF after each block of 48 bytes.
+        let limit = if command.starts_with("fs get ") {
+            4 * 1024 * 1024
+        } else {
+            64 * 1024
+        };
         let mut bytes = Vec::new();
         let mut buf = [0; 512];
         while Instant::now() < deadline {
@@ -162,7 +201,7 @@ impl Console for Usb {
                 Err(e) if e.kind() == std::io::ErrorKind::TimedOut => continue,
                 Err(e) => return Err(e.into()),
             }
-            ensure!(bytes.len() < 64 * 1024, "Oversized device reply");
+            ensure!(bytes.len() < limit, "Oversized device reply");
             if let Some(end) = bytes[previous.saturating_sub(2)..]
                 .windows(3)
                 .position(|s| s == b"ch>")
@@ -376,6 +415,18 @@ pub fn acquire(
     mut progress: impl FnMut(usize) -> bool,
 ) -> Result<Vec<Point>> {
     g.validate()?;
+    // Recheck extended requests on the actual handle, even if the port was reused.
+    if !Limits::LEGACY.contains(g.start) || !Limits::LEGACY.contains(g.stop) {
+        let limits = if link.is_decimal() {
+            Limits::LEGACY
+        } else {
+            Limits::query(c).unwrap_or(Limits::LEGACY)
+        };
+        ensure!(
+            limits.contains(g.start) && limits.contains(g.stop),
+            "USB sweep range is {limits}"
+        );
+    }
     let mut points = Vec::new();
     let reflection = reflection && link.supports_reflection();
     if link.point_reads() && !reflection {
@@ -999,6 +1050,43 @@ mod tests {
     }
 
     #[test]
+    fn limits_require_complete_supported_reply() {
+        struct Reply(&'static str);
+        impl Console for Reply {
+            fn command(&mut self, cmd: &str) -> Result<String> {
+                assert_eq!(cmd, "hostscan limits");
+                if self.0.is_empty() {
+                    bail!("timeout")
+                }
+                Ok(self.0.into())
+            }
+        }
+        for reply in [
+            "",
+            "Invalid grid or mode",
+            "limits 2 10000 2700000000",
+            "limits 1 0 1",
+            "limits 1 10000",
+            "limits 1 2 2",
+            "limits 1 10 1",
+            "limits 1 10 4294967296",
+            "limits 1 1 2 extra",
+        ] {
+            let mut dev = Reply(reply);
+            assert_eq!(Limits::query(&mut dev), None);
+            let g = Grid {
+                start: 50000,
+                stop: 2_700_000_000,
+                count: 2,
+            };
+            assert!(acquire(&mut dev, g, Link::PointReadS11, true, |_| true).is_err());
+        }
+        let future = Limits::query(&mut Reply("limits 1 15000 3100000000")).unwrap();
+        assert_eq!(future.max, 3_100_000_000);
+        assert_eq!(future.min, 15000);
+    }
+
+    #[test]
     fn fast_reflection_preserves_host_grid_and_channel_selection() -> Result<()> {
         #[derive(Default)]
         struct Radio(usize);
@@ -1009,6 +1097,7 @@ mod tests {
                     ["hostscan"] => "hostscan 1".into(),
                     ["hostscan", "point"] => "point 1".into(),
                     ["hostscan", "s11"] => "s11 1".into(),
+                    ["hostscan", "limits"] => "limits 1 10000 2700000000".into(),
                     ["hostscan", "s11", lo, hi, n] => {
                         let g = Grid {
                             start: lo.parse()?,
@@ -1027,7 +1116,12 @@ mod tests {
                 })
             }
         }
-        for (stop, count) in [(1_000_000_000, 501), (999_999_991, 1001), (50064, 65)] {
+        for (stop, count) in [
+            (2_700_000_000, 501),
+            (1_000_000_000, 501),
+            (999_999_991, 1001),
+            (50064, 65),
+        ] {
             let mut dev = Radio::default();
             let link = Link::detect(&mut dev)?;
             let grid = Grid {

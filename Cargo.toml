@@ -1,9 +1,10 @@
 [package]
 name = "nanovna-desktop"
-version = "0.3.46"
+version = "0.3.50"
 edition = "2024"
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 eframe = { version = "=0.37.0", default-features = false, features = ["glow", "default_fonts", "persistence", "x11", "wayland"] }
 serialport = { version = "4.8", default-features = false }
 rfd = "0.18"

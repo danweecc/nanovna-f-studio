@@ -619,6 +619,7 @@ impl Studio {
             return;
         }
         let mut open = true;
+        let limits = self.limits();
         egui::Window::new("Manage markers")
             .open(&mut open)
             .default_width(540.)
@@ -665,7 +666,7 @@ impl Studio {
                     ui.label("Manual frequency");
                     ui.add(
                         DragValue::new(&mut self.marker_manager.frequency)
-                            .range(0.05..=1000.)
+                            .range(limits.mhz())
                             .max_decimals(6)
                             .speed(0.001)
                             .suffix(" MHz"),
@@ -737,7 +738,8 @@ impl Studio {
                                 if ui
                                     .add(
                                         DragValue::new(&mut mhz)
-                                            .range(0.05..=1000.)
+                                            .range(limits.mhz())
+                                            .clamp_existing_to_range(false)
                                             .max_decimals(6)
                                             .speed(0.001)
                                             .suffix(" MHz"),

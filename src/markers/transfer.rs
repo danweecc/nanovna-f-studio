@@ -18,11 +18,15 @@ impl Preset {
             f <= 16383 && f & 3 < 3 && (f >> 2) & 15 <= 8,
             "Invalid device marker flags"
         );
+        Ok(())
+    }
+    fn fits(&self, limits: crate::device::Limits) -> bool {
+        self.0[1..].iter().all(|&v| v == 0 || limits.contains(v))
+    }
+    fn check_range(&self, limits: crate::device::Limits) -> Result<()> {
         ensure!(
-            self.0[1..]
-                .iter()
-                .all(|&v| v == 0 || (50_000..=1_000_000_000).contains(&v)),
-            "Manual frequencies must be between 0.05 and 1000 MHz"
+            self.fits(limits),
+            "Manual frequencies must be within {limits}"
         );
         Ok(())
     }
@@ -128,6 +132,10 @@ fn read(conn: &mut impl Console, slot: u8) -> Result<Option<Preset>> {
 
 fn write(conn: &mut impl Console, slot: u8, preset: &Preset, overwrite: bool) -> Result<bool> {
     preset.validate()?;
+    if !preset.fits(crate::device::Limits::LEGACY) {
+        let limits = crate::device::Limits::query(conn).unwrap_or(crate::device::Limits::LEGACY);
+        preset.check_range(limits)?;
+    }
     if read(conn, slot)?.is_some() && !overwrite {
         return Ok(false);
     }
@@ -293,7 +301,10 @@ impl Studio {
                     device_preset: None,
                 }),
             };
-            match encoded {
+            match encoded.and_then(|p| {
+                p.check_range(self.limits())?;
+                Ok(p)
+            }) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     self.marker_manager.message = e.to_string();
@@ -475,6 +486,24 @@ mod tests {
         auto.search = Some(Search::Dips);
         set.pins.push(auto);
         assert!(Preset::from_set(&set).is_err());
+    }
+
+    #[test]
+    fn extended_marker_write_checks_connected_device() -> Result<()> {
+        let preset = Preset([0, 2700000000, 0, 0, 0, 0, 0, 0, 0]);
+        let mut old = Script(VecDeque::from([(
+            "hostscan limits",
+            "Invalid grid or mode",
+        )]));
+        assert!(write(&mut old, 1, &preset, false).is_err());
+        let mut new = Script(VecDeque::from([
+            ("hostscan limits", "limits 1 10000 2700000000"),
+            ("mset 1", "EMPTY"),
+            ("mset 1 0 2700000000 0 0 0 0 0 0 0 !", "OK"),
+            ("mset 1", "MSET1 0 2700000000 0 0 0 0 0 0 0"),
+        ]));
+        assert!(write(&mut new, 1, &preset, false)?);
+        Ok(())
     }
 
     #[test]

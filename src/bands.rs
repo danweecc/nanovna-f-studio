@@ -28,7 +28,9 @@ impl Band {
 fn parse_plan(text: &str) -> Result<Vec<Band>, usize> {
     fn hz(input: &str) -> Option<u32> {
         let value = (input.trim().parse::<f64>().ok()? * 1e6).round();
-        (1.0..=1e9).contains(&value).then_some(value as u32)
+        (1.0..=u32::MAX as f64)
+            .contains(&value)
+            .then_some(value as u32)
     }
     let mut bands = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -114,7 +116,7 @@ impl Plan {
             Err(row) => {
                 ui.colored_label(
                     Color32::LIGHT_RED,
-                    format!("Check line {row} · use increasing MHz up to 1000"),
+                    format!("Check line {row} · use increasing MHz up to 4294.967295"),
                 );
                 false
             }

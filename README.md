@@ -8,6 +8,20 @@ The **[built-in web server](#remote-web-control)** lets you take a phone to the 
 
 **Firmware compatibility.** The original NanoVNA firmware is likely incompatible with Studio’s USB acquisition commands. You can explore the analyzer in **Demo** mode without connecting an instrument.
 
+## What’s new in Studio 0.3.50
+
+This version includes the changes since 0.3.46. The desktop app and its built-in web server share the same measurement data and instrument capabilities.
+
+| Feature | How to use it |
+| --- | --- |
+| [Instrument identification](#usb-connection) | The USB badge and browser show **NanoVNA-F HW3.1** or **DeepVNA 101 HW3.2** when the firmware reports its target. Click the badge for firmware details. |
+| [Automatic sweep limits](#usb-connection) | Choose **Max range** to use the limits reported over USB, including 10 kHz to 2.7 GHz on supported builds. Sweep settings and manual markers use the same range on desktop and web. |
+| [Saved traces](#instrument-traces) | Open **Files → Instrument traces** and click **Load into Studio** to inspect a saved measurement without running a sweep. The paired browser follows the chart. |
+| [Offline viewing](#instrument-traces) | Choose **Files → Open saved trace** to open a local S1P or CSV file. Zoom, use markers and export the chart as a PNG. |
+| [HW3.2 clock](#hw32-clock) | Check the clock from Studio or a paired browser. Writable HW3.2 firmware supports manual synchronization with the computer’s local time. |
+
+## Installation
+
 Download an installer from [GitHub Releases](https://github.com/danweecc/nanovna-f-studio/releases).
 
 - **Windows x64** · Run the setup executable. It installs for the current user and adds a Start menu shortcut.
@@ -86,11 +100,39 @@ On writable firmware with screenshot support, hold the centre button for half a 
 
 ## Instrument traces
 
-Select Instrument and the USB port, then choose **Files > Instrument traces**. Refresh reads the device's free space and saved trace list. **Save instrument sweep** stores the most recent complete front-panel sweep on the NanoVNA-F. Studio's local sweep export remains separate. SWR and Smith traces use S11 Touchstone (.S1P). VNA traces use complex S21 CSV.
+Select **Instrument** and the USB port, then choose **Files → Instrument traces**. Refresh reads the device's free space and saved trace list. **Save instrument sweep** stores the most recent complete front-panel sweep on the NanoVNA-F. Studio's local sweep export remains separate. SWR and Smith traces use S11 Touchstone (.S1P). VNA traces use complex S21 CSV.
 
-**Download** checks the file length and FNV-1a checksum before creating a new local file. Choose an unused destination. **Delete** requires confirmation and removes only the selected instrument file. Keep the instrument connected until the operation finishes. Commands can wait for an ongoing sweep. Verified on base14.22.
+Choose **Load into Studio** beside a saved trace to display it directly over USB. Studio validates the file before replacing the chart. No new sweep starts and the instrument's files, sweep range and calibration stay unchanged. The connected web view follows the loaded trace.
+
+Studio sets its own range and point count to match the file, resets zoom and desktop calibration, and turns repeat off. Use SWR, Smith or S11 magnitude for a reflection trace, or S21 magnitude and phase for a transmission trace. **Run sweep** returns to live acquisition.
+
+Use **Files → Open saved trace** to inspect a Studio CSV, an instrument S21 CSV or a 50 Ω real/imaginary S1P file in Hz offline. **Files → Export S11 Touchstone** writes the displayed reflection data in 50 Ω real/imaginary format. The CSV export includes both measured channels when available.
+
+**Download** checks the file length and FNV-1a checksum before creating a new local file. Choose an unused destination. **Delete** requires confirmation and removes only the selected instrument file. Keep the instrument connected until the operation finishes. Commands can wait for an ongoing sweep.
+
+## HW3.2 clock
+
+**Experimental support.** Studio has been tested against simulated HW3.2 responses. The firmware clock tests ran in an ARM emulator. Verification on a physical DeepVNA 101 is still pending.
+
+Click the USB connection badge to see the firmware target and the last clock reading. On writable HW3.2 firmware, choose **Sync now** to set the instrument to the Studio computer's local date and time. In a paired browser, use **Sweep controls → Device clock → Sync with Studio**. The computer running Studio supplies the time even if the browser is in another time zone.
+
+Sync is manual. Studio rechecks write access, sets the clock and reads it back to verify agreement within two seconds. The clock stores local calendar time without a time zone. Sync again after changing time zones or replacing the RTC battery. An unset clock can be initialized this way.
+
+The USB `info` reply determines which clock controls appear. Connecting never sets the clock.
+
+| Firmware reply | Clock controls |
+| --- | --- |
+| `target=HW3.2 rtc=write` | Read, initialize or synchronize |
+| `target=HW3.2 rtc=read` | Read only |
+| `target=HW3.1 rtc=none` or no recognized target | No clock controls |
 
 ## USB connection
+
+The connection badge and web controls show **NanoVNA-F HW3.1** or **DeepVNA 101 HW3.2** from the firmware target. Older firmware may report just the model. Studio leaves the revision unknown when it cannot confirm it. The target cannot confirm that the firmware matches the physical board.
+
+Studio reads the sweep limits from the instrument with the read-only `hostscan limits` query. The reply `limits 1 10000 2700000000` advertises 10 kHz to 2.7 GHz. Both endpoints are in Hz. The USB status menu shows the effective range. If the command is missing or the reply is invalid, Studio uses 50 kHz to 1 GHz. Firmware version numbers do not select the range.
+
+Choose **Centre and span → Max range** in Studio or **Range options → Max range** in the browser to fill both frequency fields. Connecting to a device leaves your existing sweep settings in place. Check that your calibration covers the requested range before relying on measurements at the extended frequencies.
 
 Click the coloured port indicator next to **NanoVNA-F Studio** for firmware, acquisition mode, time since the last check and individual capabilities. **Connected** means the selected instrument responded to the protocol checks. **Limited** means the instrument replied without a supported sweep protocol. **Disconnected** means the port is absent. **Unavailable** includes busy ports and unrecognised responses. **Unreported** means Studio could not confirm that capability from the command list or protocol probes.
 
@@ -137,8 +179,6 @@ Under **Marker sets**, enter a name and choose **Save set**. Select a saved name
 In **Manage markers → Marker sets**, choose device slot 1, 2 or 3. **Read and load slot** saves a new named Studio set and immediately loads its markers. To export, choose **Current markers** or a saved set under **Write source**, choose **Write to slot**, then confirm only if the slot is occupied. Studio verifies the saved slot by reading it back. Device presets support M1–M8 and one shared automatic search mode. Transfers require firmware supporting the `mset` command.
 
 
-Use **Files → Open sweep CSV** to reopen a Studio export for offline inspection. **Files → Export S11 Touchstone** writes the displayed reflection data in 50 Ω real/imaginary format. The CSV export includes both measured channels when available.
-
 ## Band highlights
 
 Select **Ham bands** above the desktop chart to highlight amateur radio bands in blue. **Edit bands…** lets you change the ranges. The preset includes the nine HF windows from Wire comparison plus 6 m (50–54 MHz), 2 m (144–146 MHz) and 70 cm (430–440 MHz). Each line contains a label, start MHz and stop MHz, for example `40 m, 7, 7.2`. **Load preset** puts the defaults in the editor for review before applying. Edits affect the highlights only. The comparison report keeps its original windows.
@@ -147,11 +187,11 @@ Highlights appear on frequency plots and their PNG exports. Hover a sample to se
 
 ## Frequency steps
 
-Select **Frequency step** below Start and Stop to enter a spacing in Hz, kHz or MHz. The preview shows the point count and actual last frequency. Only complete steps are included. For instance, 1–30 MHz at 10 kHz gives 2,901 points. The minimum increment is 1 Hz. Switching units preserves the spacing. **Sweep points** includes both endpoints and reports the actual integer-Hz increments. Importing a device grid or opening a CSV selects point-count mode.
+Select **Frequency step** below Start and Stop to enter a spacing in Hz, kHz or MHz. The preview shows the point count and actual last frequency. Only complete steps are included. For instance, 1–30 MHz at 10 kHz gives 2,901 points. The minimum increment is 1 Hz. Switching units preserves the spacing. **Sweep points** includes both endpoints and reports the actual integer-Hz increments. Importing a device grid or opening a saved trace selects point-count mode.
 
 ## EFHW antenna analyzer
 
-Open **EFHW** and enter the wire length in metres. **Set 1–30 MHz · 10 kHz** configures an HF sweep. Choose **Run sweep** or open a Studio CSV. For the simulated wire, choose Demo and enter 20 m. Click a best SWR or dip frequency to inspect its sample on the SWR, Smith or S11 chart. The report covers the same bands as Wire comparison and marks partial coverage with an asterisk.
+Open **EFHW** and enter the wire length in metres. **Set 1–30 MHz · 10 kHz** configures an HF sweep. Choose **Run sweep** to acquire a trace. To analyze a saved reflection trace, open it first and then select **EFHW**. For the simulated wire, choose Demo and enter 20 m. Click a best SWR or dip frequency to inspect its sample on the SWR, Smith or S11 chart. The report covers the same bands as Wire comparison and marks partial coverage with an asterisk.
 
 **Tuning guide** defaults to the lowest band with a resolved dip. Select the band you want to tune and edit **Target**. Click the dip and target readouts to compare measured samples. **Adjust wire** reports a temporary extension or foldback at the far end and estimates where each measured dip will move. A foldback can have a different electrical effect from removing the same length. Use **Compare wire changes** to save the baseline first, then repeat the same sweep after a single change. Amber estimates are outside the study band.
 
@@ -163,7 +203,7 @@ The guide checks for a dip at or below 3:1, with a rise of at least 0.02 SWR on 
 
 ## Measurement
 
-Choose a range between 50 kHz and 1 GHz and a point count of at least two. In point-count mode, frequencies are integer hertz with both endpoints included. Desktop memory, sweep time and the number of distinct frequencies in the range determine the practical limit. With point-read firmware, the computer calculates every frequency and requests one fresh S11/S21 pair at a time. It checks the returned frequency and appends the values to its in-memory table. The chart and exports use the last completed sweep. Older firmware uses segmented acquisition. The sweep controls stay at the bottom of the sidebar. Enable **Repeat sweep** and click **Run sweep** to keep refreshing. Uncheck **Repeat sweep** to finish the current pass. Click **Stop sweep** or press **Esc** to cancel after the current command and turn repeat off. The last completed sweep stays visible. The primary trace uses the dark-theme live trace gold from Usr/antenna.c (RGB565 0xFE8A, desktop #FFD352).
+Choose a range within the connected instrument’s sweep limits and a point count of at least two. In point-count mode, frequencies are integer hertz with both endpoints included. Desktop memory, sweep time and the number of distinct frequencies in the range determine the practical limit. With point-read firmware, the computer calculates every frequency and requests one fresh S11/S21 pair at a time. It checks the returned frequency and appends the values to its in-memory table. The chart and exports use the last completed sweep. Older firmware uses segmented acquisition. The sweep controls stay at the bottom of the sidebar. Enable **Repeat sweep** and click **Run sweep** to keep refreshing. Uncheck **Repeat sweep** to finish the current pass. Click **Stop sweep** or press **Esc** to cancel after the current command and turn repeat off. The last completed sweep stays visible. The primary trace uses the dark-theme live trace gold from Usr/antenna.c (RGB565 0xFE8A, desktop #FFD352).
 
 Choose SWR, Smith, S11 magnitude, S21 magnitude or S21 phase. Click or drag on the trace to inspect a sample. The Smith chart and marker impedance use a 50 Ω reference. Export CSV saves every displayed complex S11 and S21 sample. Export PNG saves the displayed measurement panel at window resolution, including axes, marker and source. Enlarge the window for a larger image.
 
