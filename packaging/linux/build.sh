@@ -8,12 +8,16 @@ trap 'rm -rf "$work"' EXIT
 pkg="$work/pkg"
 mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/applications" "$work/debian" dist
 install -m 755 "${CARGO_TARGET_DIR:-target}/release/nanovna-desktop" "$pkg/usr/bin/nanovna-f-studio"
+for size in 16 32 64 128 256 512; do
+    install -Dm644 "assets/studio-$size.png" "$pkg/usr/share/icons/hicolor/${size}x${size}/apps/nanovna-f-studio.png"
+done
 cat > "$pkg/usr/share/applications/nanovna-f-studio.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=NanoVNA-F Studio
 Comment=Acquire and analyze vector network analyzer sweeps
 Exec=nanovna-f-studio
+Icon=nanovna-f-studio
 Terminal=false
 Categories=Science;Electronics;
 EOF

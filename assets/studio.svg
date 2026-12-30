@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="screen" x2=".32" y2="1">
+      <stop stop-color="#1f4058"/>
+      <stop offset=".57" stop-color="#0d2134"/>
+      <stop offset="1" stop-color="#071320"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".25" y2="1">
+      <stop stop-color="#5e879e"/>
+      <stop offset=".52" stop-color="#254258"/>
+      <stop offset="1" stop-color="#132738"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#16dcd3" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#16dcd3" stop-opacity="0"/>
+    </radialGradient>
+    <path id="trace" d="M30 77 C62 77 75 81 86 109 S105 189 128 189 S155 131 174 91 Q187 64 226 64"/>
+  </defs>
+  <rect x="3" y="3" width="250" height="250" rx="56" fill="url(#screen)" stroke="url(#edge)" stroke-width="5"/>
+  <g id="grid" fill="none" stroke="#76c4de" stroke-width="2.6" opacity=".26">
+    <path d="M62 28V228 M128 28V228 M194 28V228 M28 62H228 M28 128H228 M28 194H228"/>
+  </g>
+  <circle cx="128" cy="188" r="64" fill="url(#light)"/>
+  <g fill="none" stroke-linecap="round">
+    <use href="#trace" stroke="#061826" stroke-width="29"/>
+    <use href="#trace" stroke="#ffd352" stroke-width="20"/>
+  </g>
+  <circle cx="128" cy="189" r="25" fill="#0a1b2d"/>
+  <circle cx="128" cy="189" r="18" fill="#57efdb"/>
+</svg>

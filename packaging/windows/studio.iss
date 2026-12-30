@@ -10,6 +10,7 @@ OutputDir={#OutputFolder}
 OutputBaseFilename=NanoVNA-F-Studio-{#StudioVersion}-Windows-x64
 Compression=lzma2
 SolidCompression=yes
+SetupIconFile=..\..\assets\studio.ico
 WizardStyle=modern
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\NanoVNA-F-Studio.exe

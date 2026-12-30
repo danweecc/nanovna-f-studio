@@ -44,6 +44,10 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title(STUDIO_TITLE)
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/studio-256.png"))
+                    .expect("valid Studio icon"),
+            )
             .with_inner_size([1160., 740.])
             .with_min_inner_size([820., 550.]),
         ..Default::default()
